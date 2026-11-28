@@ -1,3 +1,4 @@
+mod cli;
 mod handlers;
 mod models;
 mod state;
@@ -12,7 +13,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
 use state::AppState;
-use std::{env, str::FromStr, time::Duration};
+use std::{env, process::ExitCode, str::FromStr, time::Duration};
 use tokio::sync::{broadcast, mpsc, watch};
 use tracing::{error, info, warn};
 
@@ -159,8 +160,26 @@ async fn shutdown_signal(shutdown_tx: watch::Sender<bool>) {
     let _ = shutdown_tx.send(true);
 }
 
-#[tokio::main]
-async fn main() {
+fn main() -> ExitCode {
+    match cli::parse_args() {
+        Ok(cli::CliCommand::Serve) => {}
+        Ok(cmd) => return cli::execute_non_serve(cmd),
+        Err(err) => {
+            eprintln!("Error: {err}");
+            return ExitCode::from(2);
+        }
+    }
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("Gagal membangun Tokio runtime");
+
+    runtime.block_on(run_server());
+    ExitCode::SUCCESS
+}
+
+async fn run_server() {
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt::init();
     workers::uptime_poller::ensure_rustls_provider();

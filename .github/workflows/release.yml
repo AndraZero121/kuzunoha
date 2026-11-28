@@ -41,11 +41,17 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked
 
+      - name: Smoke-check CLI commands
+        run: |
+          ./target/release/kuzunoha --version
+          GENERATED_KEY="$(./target/release/kuzunoha keygen)"
+          test -n "${GENERATED_KEY}"
+
       - name: Package release archive
         run: |
           mkdir -p release-assets stage
           cp target/release/kuzunoha stage/
-          cp README.md .env.example docker-compose.yml stage/
+          cp README.md CHANGELOG.md .env.example docker-compose.yml stage/
           ARCHIVE="kuzunoha-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
           tar -C stage -czf "release-assets/${ARCHIVE}" .
           (cd release-assets && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
@@ -102,6 +108,23 @@ jobs:
     needs: [build-binary, docker-release]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v ver="${VERSION}" '
+            $0 ~ "^## \\[" ver "\\]" { in_section = 1; next }
+            in_section && $0 ~ "^## \\[" { exit }
+            in_section && $0 ~ "^---$" { next }
+            in_section && $0 ~ "^\\[[^\\]]+\\]:[ \\t]+" { next }
+            in_section { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Release ${GITHUB_REF_NAME} of Kuzunoha." > release-notes.md
+          fi
+
       - name: Download release assets
         uses: actions/download-artifact@v4
         with:
@@ -111,5 +134,6 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release-notes.md
           generate_release_notes: true
           files: release-assets/*

@@ -61,4 +61,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 USER kuzunoha
 
-CMD ["/usr/local/bin/kuzunoha"]
+ENTRYPOINT ["/usr/local/bin/kuzunoha"]

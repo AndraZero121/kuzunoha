@@ -71,7 +71,11 @@ Kuzunoha reads configuration from environment variables or a `.env` file in the 
 | `KUZUNOHA_PORT` | `8080` | Host port mapping used by `docker-compose.yml` |
 
 ```bash
-cp .env.example .env
+# Auto-generate a 256-bit INGEST_API_KEY and create/update `.env`
+cargo run -- keygen --write-env
+
+# Or print a raw key for scripting / Docker
+cargo run -- keygen
 ```
 
 > [!WARNING]
@@ -93,15 +97,19 @@ bun install --frozen-lockfile
 bun run build
 cd ..
 
-# 2. Run in development mode
+# 2. Auto-generate `.env` + `INGEST_API_KEY` (256-bit CSPRNG, `kzn_...`)
+cargo run -- init-env
+
+# 3. Run in development mode
 cargo run
 
 # Or build and run the optimized single binary
 cargo build --release
+./target/release/kuzunoha init-env
 ./target/release/kuzunoha
 ```
 
-Open `http://127.0.0.1:8080` in your browser, click **Set API Key** in the top bar, and paste your `INGEST_API_KEY` from `.env` to enable monitor mutations and live test log dispatch.
+Open `http://127.0.0.1:8080` in your browser, click **API Key** under **Telemetry Controls** in the sidebar, and paste your `INGEST_API_KEY` from `.env` to enable monitor mutations and live test log dispatch.
 
 ### Option 2: Run with Docker Compose
 
@@ -226,7 +234,7 @@ Tables and indexes are initialized automatically on startup (`init_db` in `src/m
 ## 🤖 CI/CD & GitHub Releases
 
 - 🔍 **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))** — Runs Biome check, TypeScript check, Vite build, `cargo fmt`, `cargo clippy`, `cargo test --locked`, release build, and Docker build verification on every push/PR to `main` or `master`.
-- 📦 **Release ([`.github/workflows/release.yml`](.github/workflows/release.yml))** — Triggered on tags matching `v*` (e.g., `v0.1.0`): builds and tests `kuzunoha-<tag>-linux-x86_64.tar.gz` + `.sha256`, pushes container images to `ghcr.io/andrazero121/kuzunoha`, and publishes the GitHub Release.
+- 📦 **Release ([`.github/workflows/release.yml`](.github/workflows/release.yml))** — Triggered on tags matching `v*` (e.g., `v0.2.0`): builds, smoke-checks, and packages `kuzunoha-<tag>-linux-x86_64.tar.gz` + `.sha256`, pushes container images to `ghcr.io/andrazero121/kuzunoha`, extracts matching `CHANGELOG.md` notes, and publishes the GitHub Release.
 
 ```bash
 git tag -a v0.2.0 -m "Release v0.2.0"
@@ -249,6 +257,7 @@ git push origin v0.2.0
 ├── CHANGELOG.md                # Release history & unreleased changes
 ├── README.md                   # Project overview & backend/ops documentation
 ├── src/
+│   ├── cli.rs                  # CLI keygen, init-env, --help & --version subcommands
 │   ├── main.rs                 # Entrypoint, SQLite init, router & graceful shutdown
 │   ├── models.rs               # Shared API & SQLite models
 │   ├── state.rs                # AppState (pool, key, mpsc/broadcast, shutdown signal)
