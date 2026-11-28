@@ -1,0 +1,12 @@
+.git
+.github
+target
+frontend/node_modules
+frontend/dist
+frontend/.tanstack
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal

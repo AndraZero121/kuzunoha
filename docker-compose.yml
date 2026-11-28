@@ -1,0 +1,26 @@
+services:
+  kuzunoha:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kuzunoha:latest
+    container_name: kuzunoha
+    restart: unless-stopped
+    ports:
+      - "${KUZUNOHA_PORT:-8080}:8080"
+    environment:
+      BIND_ADDR: 0.0.0.0:8080
+      DATABASE_URL: sqlite:/data/telemetry.db?mode=rwc
+      INGEST_API_KEY: ${INGEST_API_KEY:-dev-secret-key}
+    volumes:
+      - kuzunoha_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  kuzunoha_data:
+    driver: local
