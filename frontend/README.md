@@ -1,194 +1,104 @@
-Welcome to your new TanStack Start app!
+# 🎨 Kuzunoha Frontend — Real-Time Telemetry Console
 
-# Getting Started
+> **Interactive Web UI** for the **Kuzunoha** Self-Hosted Real-Time Uptime & Log Telemetry Dashboard — built with **React 19**, **TanStack Router**, **Shadcn UI** (`radix-ui` + Tailwind CSS v4), **Recharts**, **Motion (`motion/react`)**, **Toastr**, and **Lucide Icons**.
 
-To run this application:
+---
 
-```bash
-bun install
-bun --bun run dev
+## ✨ Features & UI Capabilities
+
+- 🧭 **Collapsible Sidebar & Mobile Drawer** — Sleek architectural sidebar on desktop (`248px` ↔ `68px` icon rail) and native `<dialog>` slide-over drawer on mobile, paired with a compact single-row top bar and structured telemetry footer.
+- 📈 **Real-Time Charts (`Recharts` + Shadcn `ChartContainer`)** — Live HTTP probe latency `AreaChart` (with failed-check markers, monitor selector, Latest/Avg/Peak/Window UP stats) and rolling live log severity `BarChart`.
+- 📡 **Live SSE Stream (`EventSource`)** — Real-time updates from `/api/v1/stream` with live status badge, **Pause / Resume** controls, and automatic reconnection alerts.
+- 🛡️ **Uptime & SSL Monitor Console (`/monitors`)** — Add HTTP/HTTPS monitors, run instant on-demand checks, pause/resume polling, and remove targets via native `<dialog>` confirmation modals.
+- 🔍 **SQLite Log Explorer (`/logs`)** — Filter logs by severity level (`ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`), service name, full-text query, and inspect pretty-printed JSON `metadata`.
+- 🔔 **Toastr Notification Engine** — Real-time pop-up alerts for monitor outages, recovery events, SSL certificates expiring within `<= 14` days, incoming `ERROR`/`FATAL` logs, and API actions.
+- 🌗 **Adaptive Theme & Accessibility** — System / Light / Dark switcher using CSS `color-scheme` and `light-dark()`, `<MotionConfig reducedMotion="user">`, `@container` responsive tables, and native modal `<dialog>` top-layer focus containment.
+- 📱 **Multi-Viewport Responsive Design** — Tested across mobile (`375px`), tablet (`768px`), and desktop (`1280px+`) with fluid `clamp()` headings, `2×2`→`4×1` metric grids, and `@container` stacked table cards (`<680px` / `<760px`).
+
+---
+
+## 📱 Responsive Breakpoints
+
+| Viewport | Layout Behavior |
+| :--- | :--- |
+| 📱 **Mobile (`< 640px`)** | Native `<dialog>` slide-over drawer, `2×2` metric strip, `3×2` log level filter grid, and stacked card tables |
+| 📲 **Tablet (`640px – 1023px`)** | Drawer navigation, 2-column monitor cards, full-width stacked Recharts cards (`< 1024px`), and balanced `2`-col forms |
+| 🖥️ **Desktop (`>= 1024px`)** | Collapsible sidebar (`248px` ↔ `68px`), `4×1` metric bar, `7 + 5` side-by-side real-time charts, and full data tables |
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Package / Tool | Purpose |
+| :--- | :--- | :--- |
+| ⚛️ **UI Framework** | `react` (`^19.2.0`), `react-dom` | Component rendering & hooks |
+| 🧩 **Design System** | `radix-ui`, `class-variance-authority`, `tailwind-merge`, `clsx` | Shadcn UI components (`Button`, `Card`, `Badge`, `Select`, `Switch`, `Tooltip`) |
+| 📊 **Real-Time Charts** | `recharts` (`^3.11.2`) | Live probe latency `AreaChart` & log severity `BarChart` |
+| 🧭 **Routing** | `@tanstack/react-router` | Type-safe file-based SPA routes (`/`, `/monitors`, `/logs`) |
+| 🎬 **Animations** | `motion` (`motion/react`) | Reduced-motion-aware sidebar, tab, and feed transitions |
+| 🔔 **Alerts** | `toastr` + `jquery` | Non-blocking toast alerts with HTML escaping (`escapeHtml: true`) |
+| 🎯 **Icons** | `lucide-react` | Accessible inline SVG telemetry & status icons |
+| 🎨 **Styling** | `tailwindcss` (`@tailwindcss/vite`) | Zinc architectural design tokens + CSS `light-dark()` |
+| ⚡ **Bundler & Lint** | `vite` (`^8.0.0`), `@biomejs/biome`, `typescript` | Fast bundling, proxy dev server, formatting, and strict checks |
+
+---
+
+## 📁 Directory Structure
+
+```text
+frontend/
+├── index.html                        # Root HTML with `color-scheme: light dark`
+├── package.json                      # Bun scripts & dependencies
+├── vite.config.ts                    # Vite config + `/api` proxy to `127.0.0.1:8080`
+├── biome.json                        # Biome formatter & linter rules
+└── src/
+    ├── main.tsx                      # React root mount
+    ├── router.tsx                    # TanStack Router instance
+    ├── styles.css                    # Design tokens, Toastr theme, `@container` tables, `<dialog>`
+    ├── lib/
+    │   ├── api.ts                    # Typed fetch helpers for `/api/v1/*`
+    │   ├── format.ts                 # `Intl` timestamp, relative time, SSL & JSON helpers
+    │   ├── jquery-shim.ts            # Global `$` / `jQuery` initialization for Toastr
+    │   ├── telemetry-context.tsx     # Shared state, SSE subscriber, theme & alert rules
+    │   ├── toast.ts                  # Configured Toastr wrapper (`notify.*`)
+    │   └── types.ts                  # TypeScript models matching Rust backend payloads
+    ├── components/
+    │   ├── ui/                       # Shadcn UI primitives (`Button`, `Card`, `Badge`, `Chart`, `Select`, ...)
+    │   ├── AppShell.tsx              # Collapsible sidebar, mobile drawer, top bar & footer
+    │   ├── ApiKeyDialog.tsx          # Native `<dialog>` for `x-api-key` configuration
+    │   ├── Badges.tsx                # Accessible status, SSL & log level badges (icon + text)
+    │   ├── ConfirmDeleteDialog.tsx   # Safe-focus native `<dialog>` delete confirmation
+    │   ├── LogInspectorDialog.tsx    # Pretty JSON log & metadata inspector + copy button
+    │   ├── MonitorCard.tsx           # Monitor card with 24-probe health strip & actions
+    │   ├── NativeDialog.tsx          # Reusable accessible `<dialog>` + portal context wrapper
+    │   ├── TelemetryCharts.tsx       # Real-time Recharts latency AreaChart & log BarChart
+    │   └── TestLogDialog.tsx         # Live `POST /api/v1/ingest` test dispatcher
+    └── routes/
+        ├── __root.tsx                # `<MotionConfig>`, `<TelemetryProvider>`, `<AppShell>`
+        ├── index.tsx                 # `/` — Overview dashboard & live log feed
+        ├── monitors.tsx              # `/monitors` — Monitor CRUD & responsive status table
+        └── logs.tsx                  # `/logs` — Persisted SQLite log explorer
 ```
 
-# Building For Production
+---
 
-To build this application for production:
+## 🚀 Development & Build Commands
 
-```bash
-bun --bun run build
-```
+> [!TIP]
+> Start the Rust backend (`cargo run` in the project root) first so Vite's `/api` proxy (`http://127.0.0.1:8080`) can stream live SSE events and query SQLite during frontend development.
 
-## Styling
+| Command | Description |
+| :--- | :--- |
+| `bun install` | Install frontend dependencies using `bun.lock` |
+| `bun run dev` | Start Vite dev server on `http://localhost:3000` with `/api` proxy |
+| `bun run generate-routes` | Regenerate `src/routeTree.gen.ts` after adding/editing routes |
+| `bun run check` | Run Biome formatter & linter checks across `src/` |
+| `bunx tsc --noEmit` | Run strict TypeScript type-checking |
+| `bun run build` | Build production assets into `frontend/dist/` (embedded by Rust) |
 
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
+---
 
-### Removing Tailwind CSS
+## 🔗 Related Documentation
 
-If you prefer not to use Tailwind CSS:
-
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Remove `@tailwindcss/vite` and `tailwindcss` from `package.json`
-
-## Linting & Formatting
-
-This project uses [Biome](https://biomejs.dev/) for linting and formatting. The following scripts are available:
-
-
-```bash
-bun --bun run lint
-bun --bun run format
-bun --bun run check
-```
-
-
-
-## Routing
-
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-  
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-  
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+- 📘 Root project documentation, Rust backend API, and Docker setup: [`../README.md`](../README.md)
+- 📋 Release notes & change history: [`../CHANGELOG.md`](../CHANGELOG.md)

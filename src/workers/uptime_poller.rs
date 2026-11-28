@@ -32,20 +32,61 @@ pub fn ensure_rustls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
+pub fn build_http_client() -> Client {
+    ensure_rustls_provider();
+    Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent("TelemetryCore-UptimeMonitor/0.1")
+        .build()
+        .expect("Gagal membuat reqwest HTTP client")
+}
+
+pub fn build_direct_http_client() -> Client {
+    ensure_rustls_provider();
+    Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .user_agent("TelemetryCore-UptimeMonitor/0.1")
+        .build()
+        .expect("Gagal membuat reqwest HTTP client")
+}
+
+fn is_loopback_url(raw_url: &str) -> bool {
+    let Ok(parsed) = Url::parse(raw_url) else {
+        return false;
+    };
+    match parsed.host() {
+        Some(Host::Domain(host)) => {
+            host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost")
+        }
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
+
+pub async fn check_target_now(
+    pool: &SqlitePool,
+    live_tx: &broadcast::Sender<TelemetryEvent>,
+    target: MonitorTarget,
+) -> TelemetryEvent {
+    let client = if is_loopback_url(&target.url) {
+        build_direct_http_client()
+    } else {
+        build_http_client()
+    };
+    let tls_connector = build_tls_connector();
+    poll_single_target(pool, &client, &tls_connector, live_tx, target).await
+}
+
 pub async fn run_uptime_poller(
     pool: SqlitePool,
     live_tx: broadcast::Sender<TelemetryEvent>,
     interval_secs: u64,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
-    ensure_rustls_provider();
-
-    let http_client = Client::builder()
-        .timeout(Duration::from_secs(10))
-        .user_agent("TelemetryCore-UptimeMonitor/0.1")
-        .build()
-        .expect("Gagal membuat reqwest HTTP client");
-
+    let http_client = build_http_client();
+    let direct_http_client = build_direct_http_client();
     let tls_connector = build_tls_connector();
     let interval_secs = interval_secs.max(1);
     let mut ticker = time::interval(Duration::from_secs(interval_secs));
@@ -85,13 +126,17 @@ pub async fn run_uptime_poller(
         // Jalankan pengecekan target secara paralel dengan batas konkurensi
         let poll_cycle =
             stream::iter(targets).for_each_concurrent(MAX_CONCURRENT_CHECKS, |target| {
-                let client = http_client.clone();
+                let client = if is_loopback_url(&target.url) {
+                    direct_http_client.clone()
+                } else {
+                    http_client.clone()
+                };
                 let connector = tls_connector.clone();
                 let db = pool.clone();
                 let tx = live_tx.clone();
 
                 async move {
-                    poll_single_target(&db, &client, &connector, &tx, target).await;
+                    let _ = poll_single_target(&db, &client, &connector, &tx, target).await;
                 }
             });
 
@@ -122,7 +167,7 @@ async fn poll_single_target(
     tls_connector: &TlsConnector,
     live_tx: &broadcast::Sender<TelemetryEvent>,
     target: MonitorTarget,
-) {
+) -> TelemetryEvent {
     let start = Instant::now();
     let http_result = client.get(&target.url).send().await;
     let latency_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -207,7 +252,7 @@ async fn poll_single_target(
     }
 
     // Siarkan pembaruan real-time ke klien SSE yang terhubung
-    let _ = live_tx.send(TelemetryEvent::Uptime {
+    let event = TelemetryEvent::Uptime {
         monitor_id: target.id,
         name: target.name,
         target: target.url,
@@ -217,7 +262,9 @@ async fn poll_single_target(
         ssl_days_remaining,
         error: err_msg,
         checked_at,
-    });
+    };
+    let _ = live_tx.send(event.clone());
+    event
 }
 
 #[derive(Debug)]
@@ -441,7 +488,7 @@ mod tests {
             url: format!("http://{}/ok", addr),
             active: true,
         };
-        poll_single_target(&pool, &client, &connector, &live_tx, ok_target).await;
+        let _ = poll_single_target(&pool, &client, &connector, &live_tx, ok_target).await;
 
         let fail_target = MonitorTarget {
             id: 2,
@@ -449,7 +496,7 @@ mod tests {
             url: format!("http://{}/fail", addr),
             active: true,
         };
-        poll_single_target(&pool, &client, &connector, &live_tx, fail_target).await;
+        let _ = poll_single_target(&pool, &client, &connector, &live_tx, fail_target).await;
 
         let rows: Vec<(i64, bool, i64, Option<i64>)> = sqlx::query_as(
             "SELECT monitor_id, is_up, status_code, ssl_days_remaining FROM uptime_checks ORDER BY id",

@@ -24,6 +24,10 @@ jobs:
         working-directory: frontend
         run: bun install --frozen-lockfile
 
+      - name: Biome lint & format check
+        working-directory: frontend
+        run: bun run check
+
       - name: TypeScript check
         working-directory: frontend
         run: bunx tsc --noEmit

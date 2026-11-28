@@ -106,8 +106,23 @@ pub async fn init_db(db_url: &str, max_connections: u32) -> Result<SqlitePool, s
 
 pub fn build_router(app_state: AppState) -> Router {
     Router::new()
+        .route("/api/v1/health", get(handlers::dashboard::health))
         .route("/api/v1/ingest", post(handlers::ingest::ingest_log))
         .route("/api/v1/stream", get(handlers::stream::sse_stream))
+        .route("/api/v1/logs", get(handlers::dashboard::list_logs))
+        .route(
+            "/api/v1/monitors",
+            get(handlers::dashboard::list_monitors).post(handlers::dashboard::create_monitor),
+        )
+        .route(
+            "/api/v1/monitors/{id}",
+            axum::routing::patch(handlers::dashboard::update_monitor)
+                .delete(handlers::dashboard::delete_monitor),
+        )
+        .route(
+            "/api/v1/monitors/{id}/check",
+            post(handlers::dashboard::trigger_monitor_check),
+        )
         .fallback(handlers::assets::static_handler)
         .with_state(app_state)
 }
@@ -479,6 +494,122 @@ mod tests {
 
         // Pastikan TelemetryEvent enum variant bisa diserialisasi
         let _ = std::mem::size_of::<TelemetryEvent>();
+
+        shutdown_tx.send(true).unwrap();
+        server_handle.await.unwrap();
+        log_writer_handle.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn dashboard_api_endpoints_and_monitor_crud() {
+        let (base_url, db, shutdown_tx, server_handle, log_writer_handle) =
+            spawn_test_server("dash-key").await;
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+        // Healthcheck
+        let health_res = client
+            .get(format!("{}/api/v1/health", base_url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(health_res.status(), StatusCode::OK);
+        let health_json: serde_json::Value = health_res.json().await.unwrap();
+        assert_eq!(health_json["status"], "ok");
+
+        // Create monitor tanpa API key -> 401
+        let unauth_res = client
+            .post(format!("{}/api/v1/monitors", base_url))
+            .json(&serde_json::json!({ "name": "Test", "url": "https://example.com" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(unauth_res.status(), StatusCode::UNAUTHORIZED);
+
+        // Create monitor invalid URL -> 400
+        let bad_url = client
+            .post(format!("{}/api/v1/monitors", base_url))
+            .header("x-api-key", "dash-key")
+            .json(&serde_json::json!({ "name": "Bad", "url": "ftp://example.com" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_url.status(), StatusCode::BAD_REQUEST);
+
+        // Create monitor valid -> 201
+        let created = client
+            .post(format!("{}/api/v1/monitors", base_url))
+            .header("x-api-key", "dash-key")
+            .json(
+                &serde_json::json!({ "name": "Local API", "url": "http://127.0.0.1:9999/health" }),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created_json: serde_json::Value = created.json().await.unwrap();
+        let monitor_id = created_json["id"].as_i64().unwrap();
+
+        // Duplicate URL -> 409 Conflict
+        let dup = client
+            .post(format!("{}/api/v1/monitors", base_url))
+            .header("x-api-key", "dash-key")
+            .json(&serde_json::json!({ "name": "Dup", "url": "http://127.0.0.1:9999/health" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(dup.status(), StatusCode::CONFLICT);
+
+        // Pause monitor via PATCH
+        let patched = client
+            .patch(format!("{}/api/v1/monitors/{}", base_url, monitor_id))
+            .header("x-api-key", "dash-key")
+            .json(&serde_json::json!({ "active": false, "name": "Paused API" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(patched.status(), StatusCode::OK);
+        let patched_json: serde_json::Value = patched.json().await.unwrap();
+        assert_eq!(patched_json["active"], false);
+        assert_eq!(patched_json["name"], "Paused API");
+
+        // List monitors
+        let list_mon = client
+            .get(format!("{}/api/v1/monitors", base_url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(list_mon.status(), StatusCode::OK);
+        let list_json: serde_json::Value = list_mon.json().await.unwrap();
+        assert_eq!(list_json["monitors"].as_array().unwrap().len(), 2);
+
+        // Insert logs directly and verify filtered GET /api/v1/logs (including LIKE wildcard escaping)
+        sqlx::query(
+            "INSERT INTO logs (service, level, message, metadata, created_at)
+             VALUES ('auth', 'ERROR', '100% failed login', NULL, '2026-11-28T07:00:00Z'),
+                    ('billing', 'INFO', 'invoice sent', NULL, '2026-11-28T07:01:00Z')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let logs_res = client
+            .get(format!("{}/api/v1/logs?level=error&q=100%25", base_url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(logs_res.status(), StatusCode::OK);
+        let logs_json: serde_json::Value = logs_res.json().await.unwrap();
+        assert_eq!(logs_json["total"], 1);
+        assert_eq!(logs_json["logs"][0]["service"], "auth");
+
+        // Delete monitor
+        let del = client
+            .delete(format!("{}/api/v1/monitors/{}", base_url, monitor_id))
+            .header("x-api-key", "dash-key")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del.status(), StatusCode::NO_CONTENT);
 
         shutdown_tx.send(true).unwrap();
         server_handle.await.unwrap();
