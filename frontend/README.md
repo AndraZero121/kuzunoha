@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/kuzunoha.webp" alt="Kuzunoha logo" width="120" height="120" style="border-radius: 14px;" />
+</p>
+
 # 🎨 Kuzunoha Frontend — Real-Time Telemetry Console
 
 > **Interactive Web UI** for the **Kuzunoha** Self-Hosted Real-Time Uptime & Log Telemetry Dashboard — built with **React 19**, **TanStack Router**, **Shadcn UI** (`radix-ui` + Tailwind CSS v4), **Recharts**, **Motion (`motion/react`)**, **Toastr**, and **Lucide Icons**.
@@ -47,10 +51,12 @@
 
 ```text
 frontend/
-├── index.html                        # Root HTML with `color-scheme: light dark`
+├── index.html                        # Root HTML (`color-scheme: light dark`, `kuzunoha.webp` favicon)
 ├── package.json                      # Bun scripts & dependencies
 ├── vite.config.ts                    # Vite config + `/api` proxy to `127.0.0.1:8080`
 ├── biome.json                        # Biome formatter & linter rules
+├── public/
+│   └── kuzunoha.webp                 # Brand logo, website favicon, sidebar & footer icon
 └── src/
     ├── main.tsx                      # React root mount
     ├── router.tsx                    # TanStack Router instance

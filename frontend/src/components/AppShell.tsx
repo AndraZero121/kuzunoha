@@ -1,7 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-	Activity,
-	Bell,
 	ExternalLink,
 	GitBranch,
 	KeyRound,
@@ -30,7 +28,6 @@ import { TestLogDialog } from "./TestLogDialog";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Separator } from "./ui/separator";
-import { Switch } from "./ui/switch";
 import {
 	Tooltip,
 	TooltipContent,
@@ -61,8 +58,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 		sseState,
 		streamPaused,
 		toggleStream,
-		errorToastEnabled,
-		toggleErrorToasts,
 		theme,
 		setTheme,
 		apiKey,
@@ -83,7 +78,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 	const drawerRef = useRef<HTMLDialogElement>(null);
 	const drawerId = useId();
-	const errorSwitchId = useId();
 	const pressedOutsideRef = useRef(false);
 
 	const activeMonitors = monitors.filter((m) => m.active);
@@ -194,9 +188,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 					onClick={closeDrawer}
 					className="flex items-center gap-2.5 text-sidebar-foreground no-underline"
 				>
-					<span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-						<Activity className="size-4" aria-hidden="true" />
-					</span>
+					<img
+						src="/kuzunoha.webp"
+						alt={isCompact ? "Kuzunoha" : ""}
+						width={32}
+						height={32}
+						decoding="async"
+						className="size-8 shrink-0 rounded-lg border border-border/70 bg-white object-cover shadow-xs"
+					/>
 					{!isCompact ? (
 						<span className="min-w-0">
 							<span className="flex items-center gap-1.5 text-sm font-semibold tracking-tight">
@@ -305,24 +304,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 							Telemetry Controls
 						</div>
 
-						<div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
-							<label
-								htmlFor={errorSwitchId}
-								className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground"
-							>
-								<Bell
-									className="size-3.5 text-muted-foreground"
-									aria-hidden="true"
-								/>
-								<span>Error Toasts</span>
-							</label>
-							<Switch
-								id={errorSwitchId}
-								checked={errorToastEnabled}
-								onCheckedChange={toggleErrorToasts}
-							/>
-						</div>
-
 						<button
 							type="button"
 							onClick={() => {
@@ -345,34 +326,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 					</div>
 				) : (
 					<div className="flex flex-col items-center gap-2">
-						<Tooltip>
-							<TooltipTrigger asChild>
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									onClick={toggleErrorToasts}
-									aria-label={
-										errorToastEnabled
-											? "Disable error toast alerts"
-											: "Enable error toast alerts"
-									}
-								>
-									<Bell
-										className={
-											errorToastEnabled
-												? "text-foreground"
-												: "text-muted-foreground opacity-50"
-										}
-										aria-hidden="true"
-									/>
-								</Button>
-							</TooltipTrigger>
-							<TooltipContent side="right">
-								{errorToastEnabled ? "Error Toasts: On" : "Error Toasts: Off"}
-							</TooltipContent>
-						</Tooltip>
-
 						<Tooltip>
 							<TooltipTrigger asChild>
 								<Button
@@ -600,9 +553,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 						<div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
 							<div className="space-y-2 lg:col-span-5">
 								<div className="flex items-center gap-2">
-									<span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-										<Activity className="size-3.5" aria-hidden="true" />
-									</span>
+									<img
+										src="/kuzunoha.webp"
+										alt=""
+										width={24}
+										height={24}
+										loading="lazy"
+										decoding="async"
+										className="size-6 shrink-0 rounded-md border border-border/70 bg-white object-cover"
+									/>
 									<span className="text-sm font-semibold text-foreground">
 										Kuzunoha
 									</span>

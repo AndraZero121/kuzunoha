@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.2.1] - 2026-11-28
+
+### 🎨 Brand & UI Polish
+- **Brand Emblem & Favicon (`frontend/public/kuzunoha.webp`)**:
+  - Updated the website favicon (`frontend/index.html`), sidebar/drawer logo, footer logo (`frontend/src/components/AppShell.tsx`), and repository `README.md` / `frontend/README.md` headers to use `kuzunoha.webp`.
+  - Added explicit `width`/`height` dimensions, accessible `alt` handling for collapsed vs expanded sidebar states, and `loading="lazy"` for the footer emblem.
+- **UI Decluttering**:
+  - Removed the `Error Toasts` switch from the sidebar `Telemetry Controls` section while keeping real-time `ERROR`/`FATAL` Toastr notifications active automatically.
+  - Removed the `· Instant Check supported` subtitle text next to `Monitored Endpoints` on the Overview page, keeping `30s background poll`.
+
+---
+
 ## [0.2.0] - 2026-11-28
 
 ### ✨ Added
@@ -53,6 +65,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SQLite initialization with `foreign_keys = ON`, `WAL` mode, `busy_timeout = 5s`, indexes, and empty-table monitor seeding.
 - Multi-stage `Dockerfile`, `docker-compose.yml`, `.env.example`, `.gitignore`, `.dockerignore`, and GitHub Actions CI (`ci.yml`) & Release (`release.yml`) workflows.
 
-[Unreleased]: https://github.com/AndraZero121/kuzunoha/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/AndraZero121/kuzunoha/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/AndraZero121/kuzunoha/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/AndraZero121/kuzunoha/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/AndraZero121/kuzunoha/releases/tag/v0.1.0

@@ -301,7 +301,7 @@ function OverviewPage() {
 						Monitored Endpoints
 					</h2>
 					<span className="text-xs text-muted-foreground">
-						30s background poll · Instant Check supported
+						30s background poll
 					</span>
 				</div>
 

@@ -20,7 +20,6 @@ import type {
 
 const API_KEY_STORAGE = "kuzunoha.apiKey";
 const THEME_STORAGE = "kuzunoha.theme";
-const ERROR_TOAST_STORAGE = "kuzunoha.errorToasts";
 
 interface TelemetryContextValue {
 	monitors: MonitorSummary[];
@@ -32,8 +31,6 @@ interface TelemetryContextValue {
 	sseState: StreamStatus;
 	streamPaused: boolean;
 	toggleStream: () => void;
-	errorToastEnabled: boolean;
-	toggleErrorToasts: () => void;
 	theme: ThemeMode;
 	setTheme: (theme: ThemeMode) => void;
 	apiKey: string;
@@ -84,12 +81,6 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 
 	const [streamPaused, setStreamPaused] = useState(false);
 	const [sseState, setSseState] = useState<StreamStatus>("connecting");
-	const [errorToastEnabled, setErrorToastEnabled] = useState(() => {
-		if (typeof window === "undefined") {
-			return true;
-		}
-		return window.localStorage.getItem(ERROR_TOAST_STORAGE) !== "false";
-	});
 	const [theme, setThemeState] = useState<ThemeMode>(readInitialTheme);
 	const [apiKey, setApiKeyState] = useState(() => {
 		if (typeof window === "undefined") {
@@ -105,12 +96,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 	const prevUpMapRef = useRef<Map<number, boolean>>(new Map());
 	const warnedSslRef = useRef<Set<number>>(new Set());
 	const liveLogSeqRef = useRef(-1);
-	const errorToastRef = useRef(errorToastEnabled);
 	const wasReconnectingRef = useRef(false);
-
-	useEffect(() => {
-		errorToastRef.current = errorToastEnabled;
-	}, [errorToastEnabled]);
 
 	useEffect(() => {
 		applyThemeToDocument(theme);
@@ -144,22 +130,6 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 				window.localStorage.removeItem(API_KEY_STORAGE);
 			}
 		}
-	}, []);
-
-	const toggleErrorToasts = useCallback(() => {
-		setErrorToastEnabled((prev) => {
-			const next = !prev;
-			if (typeof window !== "undefined") {
-				window.localStorage.setItem(ERROR_TOAST_STORAGE, String(next));
-			}
-			notify.info(
-				next
-					? "ERROR/FATAL log toast notifications enabled"
-					: "ERROR/FATAL log toast notifications muted",
-				"Alert Preferences",
-			);
-			return next;
-		});
 	}, []);
 
 	const handleApiError = useCallback(
@@ -266,10 +236,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 						...prev,
 						[record.level]: (prev[record.level] ?? 0) + 1,
 					}));
-					if (
-						errorToastRef.current &&
-						(record.level === "ERROR" || record.level === "FATAL")
-					) {
+					if (record.level === "ERROR" || record.level === "FATAL") {
 						notify.error(
 							`[${record.service}] ${record.message}`,
 							`${record.level} Log`,
@@ -391,8 +358,6 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
 				sseState,
 				streamPaused,
 				toggleStream,
-				errorToastEnabled,
-				toggleErrorToasts,
 				theme,
 				setTheme,
 				apiKey,

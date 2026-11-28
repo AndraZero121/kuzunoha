@@ -1,9 +1,17 @@
-# 🦊 Kuzunoha
+<p align="center">
+  <img src="frontend/public/kuzunoha.webp" alt="Kuzunoha logo" width="140" height="140" style="border-radius: 16px;" />
+</p>
 
-**Self-Hosted Real-Time Uptime & Log Telemetry Dashboard**
+<h1 align="center">Kuzunoha</h1>
 
-[![CI](https://github.com/AndraZero121/kuzunoha/actions/workflows/ci.yml/badge.svg)](https://github.com/AndraZero121/kuzunoha/actions/workflows/ci.yml)
-[![Release](https://github.com/AndraZero121/kuzunoha/actions/workflows/release.yml/badge.svg)](https://github.com/AndraZero121/kuzunoha/actions/workflows/release.yml)
+<p align="center">
+  <strong>Self-Hosted Real-Time Uptime &amp; Log Telemetry Dashboard</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AndraZero121/kuzunoha/actions/workflows/ci.yml"><img src="https://github.com/AndraZero121/kuzunoha/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/AndraZero121/kuzunoha/actions/workflows/release.yml"><img src="https://github.com/AndraZero121/kuzunoha/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
+</p>
 
 Kuzunoha is a fast, lightweight, single-binary telemetry platform built with **Rust** (`axum`, `tokio`, `sqlx`, `rustls`) and an embedded **React + TanStack Router + Motion + Toastr** web console (`rust-embed`). It combines authenticated log ingestion, batched SQLite persistence, concurrent HTTP/SSL uptime monitoring, and live Server-Sent Events (SSE) streaming into one self-hosted deployment.
 
@@ -234,11 +242,11 @@ Tables and indexes are initialized automatically on startup (`init_db` in `src/m
 ## 🤖 CI/CD & GitHub Releases
 
 - 🔍 **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))** — Runs Biome check, TypeScript check, Vite build, `cargo fmt`, `cargo clippy`, `cargo test --locked`, release build, and Docker build verification on every push/PR to `main` or `master`.
-- 📦 **Release ([`.github/workflows/release.yml`](.github/workflows/release.yml))** — Triggered on tags matching `v*` (e.g., `v0.2.0`): builds, smoke-checks, and packages `kuzunoha-<tag>-linux-x86_64.tar.gz` + `.sha256`, pushes container images to `ghcr.io/andrazero121/kuzunoha`, extracts matching `CHANGELOG.md` notes, and publishes the GitHub Release.
+- 📦 **Release ([`.github/workflows/release.yml`](.github/workflows/release.yml))** — Triggered on tags matching `v*` (e.g., `v0.2.1`): builds, smoke-checks, and packages `kuzunoha-<tag>-linux-x86_64.tar.gz` + `.sha256`, pushes container images to `ghcr.io/andrazero121/kuzunoha`, extracts matching `CHANGELOG.md` notes, and publishes the GitHub Release.
 
 ```bash
-git tag -a v0.2.0 -m "Release v0.2.0"
-git push origin v0.2.0
+git tag -a v0.2.1 -m "Release v0.2.1"
+git push origin v0.2.1
 ```
 
 ---
