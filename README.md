@@ -75,8 +75,13 @@ Kuzunoha reads configuration from environment variables or a `.env` file in the 
 | :--- | :--- | :--- |
 | `BIND_ADDR` | `0.0.0.0:8080` | TCP address and port for the HTTP server |
 | `DATABASE_URL` | `sqlite:telemetry.db?mode=rwc` | SQLite connection string passed to `sqlx` |
-| `INGEST_API_KEY` | `dev-secret-key` | Shared secret required in `x-api-key` for log ingestion and monitor mutations |
+| `INGEST_API_KEY` | `dev-secret-key` | Shared secret required in `x-api-key` for ingest, mutations, alerts & digests |
+| `DASHBOARD_SYNC_ENV_KEY` | `true` | Auto-connects built-in dashboard UI to `.env` `INGEST_API_KEY` (`false` for read-only public deployments) |
 | `KUZUNOHA_PORT` | `8080` | Host port mapping used by `docker-compose.yml` |
+| `RETENTION_DAYS` | `30` | Auto-prune logs/checks older than N days (`0` disables; keeps open tickets) |
+| `DISCORD_WEBHOOK_URL` | *(optional)* | Default Discord webhook URL (can also be managed in `/notifications`) |
+| `AI_PROVIDER` / `AI_API_KEY` | `fallback` | AI digest provider (`fallback`, `openai`, `gemini`, `anthropic`), model & base URL |
+| `SMTP_*` / `MAILER_TO` | *(optional)* | Optional SMTP relay credentials & schedule (`MAILER_SCHEDULE_HOURS`) |
 
 ```bash
 # Auto-generate a 256-bit INGEST_API_KEY and create/update `.env`
@@ -117,26 +122,28 @@ cargo build --release
 ./target/release/kuzunoha
 ```
 
-Open `http://127.0.0.1:8080` in your browser, click **API Key** under **Telemetry Controls** in the sidebar, and paste your `INGEST_API_KEY` from `.env` to enable monitor mutations and live test log dispatch.
+Open `http://127.0.0.1:8080` in your browser — with `DASHBOARD_SYNC_ENV_KEY=true` (the default), Kuzunoha automatically connects the dashboard UI to `INGEST_API_KEY` from `.env` so **Test Log**, Monitor CRUD, Tickets, Notifications, and AI Resume work out of the box (you can inspect or manually override the key anytime under **Koneksi API** in the sidebar).
 
-### Option 2: Run with Docker Compose
+### Option 2: Run with Docker Compose (`Dockerfile` or `Dockerfile.singleimg`)
 
-`docker-compose.yml` reads `${INGEST_API_KEY}` from `.env` and stores SQLite data persistently in the `kuzunoha_data` volume at `/data/telemetry.db`:
+`docker-compose.yml` interpolates `.env` settings (`INGEST_API_KEY`, `RETENTION_DAYS`, `DISCORD_WEBHOOK_URL`, AI provider, SMTP) and stores SQLite data persistently in the `kuzunoha_data` volume at `/data/telemetry.db`:
 
 ```bash
+# Default multi-stage build (smallest runtime image via debian:bookworm-slim)
 docker compose up -d --build
 docker compose logs -f kuzunoha
+
+# Or use the single-base-image build (`Dockerfile.singleimg`, single FROM stage)
+KUZUNOHA_DOCKERFILE=Dockerfile.singleimg docker compose up -d --build
 ```
 
-To run with a custom host port:
+To build or run the container images directly:
 
 ```bash
-KUZUNOHA_PORT=9090 docker compose up -d
-```
+# Multi-stage vs single-image local build
+docker build -f Dockerfile -t kuzunoha:latest .
+docker build -f Dockerfile.singleimg -t kuzunoha:singleimg .
 
-Or run the published container image directly:
-
-```bash
 docker run -d \
   --name kuzunoha \
   -p 8080:8080 \
@@ -152,14 +159,34 @@ docker run -d \
 | Method & Path | Auth (`x-api-key`) | Description |
 | :--- | :---: | :--- |
 | `GET /api/v1/health` | No | Service health & crate version (`{"status":"ok","version":"..."}`) |
-| `POST /api/v1/ingest` | **Yes** | Ingest a log entry (`service`, `level`, `message`, optional `metadata`) → `202 Accepted` |
-| `GET /api/v1/stream` | No | Real-time SSE stream of `Log` and `Uptime` `TelemetryEvent`s |
-| `GET /api/v1/logs` | No | Query stored logs (`?limit=100&level=ERROR&service=auth&q=...`) |
+| `GET /api/v1/config` | No | Dashboard `.env` sync status, masked `INGEST_API_KEY`, and key sync when enabled |
+| `POST /api/v1/ingest` | **Yes** | Ingest logs (`service`, `level`, `message`, optional `ticket_id`, `trace_id`, `environment`, `host`, `metadata`; auto-creates `KZN-...` Ticket ID for `ERROR`/`FATAL`) → `202 Accepted` |
+| `GET /api/v1/stream` | No | Real-time SSE stream with optional filters (`?level=&service=&ticket_id=&environment=&q=&logs_only=true`) |
+| `GET /api/v1/logs` | No | Query SQLite logs (`?limit=100&level=&service=&ticket_id=&trace_id=&environment=&q=`) |
+| `GET /api/v1/logs/export` | No | Download matching logs (`?format=ndjson|csv`) |
+| `GET /api/v1/tickets` | No | List correlated incident tickets (`?status=&service=&q=`) |
+| `PATCH /api/v1/tickets/{ticket_id}` | **Yes** | Update ticket lifecycle status (`OPEN`, `ACKNOWLEDGED`, `RESOLVED`) and notes |
+| `GET /api/v1/notifications` | No | List masked Discord Webhook channels & recent delivery audit history |
+| `POST /api/v1/notifications/channels` | **Yes** | Add a Discord Webhook channel with event triggers & cooldown |
+| `PATCH` / `DELETE /api/v1/notifications/channels/{id}` | **Yes** | Update or remove a Discord Webhook channel |
+| `POST /api/v1/notifications/channels/{id}/test` | **Yes** | Send a live Discord test embed |
+| `POST /api/v1/notifications/send` | **Yes** | Dispatch a custom manual Discord notification |
+| `GET /api/v1/digest` | No | Fetch masked AI/SMTP settings & archived AI telemetry digests |
+| `PUT /api/v1/digest/settings` | **Yes** | Configure AI provider (`openai`, `gemini`, `anthropic`, `fallback`) & optional SMTP |
+| `POST /api/v1/digest/generate` | **Yes** | Generate an AI telemetry digest (with optional immediate SMTP/Discord delivery) |
+| `POST /api/v1/digest/{id}/email` / `discord` | **Yes** | Deliver a saved digest via SMTP email or Discord |
 | `GET /api/v1/monitors` | No | List monitors with `uptime_pct`, `avg_latency_ms`, `latest_check`, and `recent_checks` |
 | `POST /api/v1/monitors` | **Yes** | Create a new HTTP/HTTPS monitor target → `201 Created` |
 | `PATCH /api/v1/monitors/{id}` | **Yes** | Update `name`, `url`, or `active` state |
 | `DELETE /api/v1/monitors/{id}` | **Yes** | Delete monitor and cascade-delete its `uptime_checks` → `204 No Content` |
 | `POST /api/v1/monitors/{id}/check` | **Yes** | Run an immediate HTTP + SSL check and broadcast the result via SSE |
+
+### Example: Stream Local Log Files via CLI (`kuzunoha tail`)
+
+```bash
+kuzunoha tail /var/log/app.log --service auth-api --env prod --url http://127.0.0.1:8080
+docker logs -f api 2>&1 | kuzunoha tail --service checkout-api --env prod
+```
 
 ### Example: Ingest a Log
 
@@ -241,12 +268,12 @@ Tables and indexes are initialized automatically on startup (`init_db` in `src/m
 
 ## 🤖 CI/CD & GitHub Releases
 
-- 🔍 **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))** — Runs Biome check, TypeScript check, Vite build, `cargo fmt`, `cargo clippy`, `cargo test --locked`, release build, and Docker build verification on every push/PR to `main` or `master`.
-- 📦 **Release ([`.github/workflows/release.yml`](.github/workflows/release.yml))** — Triggered on tags matching `v*` (e.g., `v0.2.1`): builds, smoke-checks, and packages `kuzunoha-<tag>-linux-x86_64.tar.gz` + `.sha256`, pushes container images to `ghcr.io/andrazero121/kuzunoha`, extracts matching `CHANGELOG.md` notes, and publishes the GitHub Release.
+- 🔍 **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))** — Runs Biome check, TypeScript check, Vite build, `cargo fmt`, `cargo clippy`, `cargo test --locked`, CLI smoke checks, `docker compose config -q`, and build verification for both `Dockerfile` and `Dockerfile.singleimg`.
+- 📦 **Release ([`.github/workflows/release.yml`](.github/workflows/release.yml))** — Triggered on tags matching `v*` (e.g., `v0.3.0`): builds, smoke-checks, and packages `kuzunoha-<tag>-linux-x86_64.tar.gz` + `.sha256`, pushes both `Dockerfile` and `Dockerfile.singleimg` container images to `ghcr.io/andrazero121/kuzunoha`, extracts matching `CHANGELOG.md` notes, and publishes the GitHub Release.
 
 ```bash
-git tag -a v0.2.1 -m "Release v0.2.1"
-git push origin v0.2.1
+git tag -a v0.3.0 -m "Release v0.3.0"
+git push origin v0.3.0
 ```
 
 ---
@@ -256,21 +283,24 @@ git push origin v0.2.1
 ```text
 .
 ├── .github/workflows/
-│   ├── ci.yml                  # Frontend, Rust & Docker CI pipeline
-│   └── release.yml             # Release binary archive, GHCR image & GitHub Release
+│   ├── ci.yml                  # Frontend, Rust, Compose & multi/single Dockerfile CI
+│   └── release.yml             # Release binary archive, GHCR multi/singleimg & Release
 ├── Cargo.toml                  # Rust dependencies (Edition 2024)
 ├── Dockerfile                  # Multi-stage Bun + Rust + Debian slim build
-├── docker-compose.yml          # Compose deployment with `/data` persistence
+├── Dockerfile.singleimg        # Single-stage self-contained Rust + Bun container build
+├── docker-compose.yml          # Compose deployment with `/data` & optional `Dockerfile.singleimg`
 ├── .env.example                # Environment template
 ├── CHANGELOG.md                # Release history & unreleased changes
 ├── README.md                   # Project overview & backend/ops documentation
 ├── src/
-│   ├── cli.rs                  # CLI keygen, init-env, --help & --version subcommands
-│   ├── main.rs                 # Entrypoint, SQLite init, router & graceful shutdown
-│   ├── models.rs               # Shared API & SQLite models
+│   ├── cli.rs                  # CLI keygen, init-env, tail, --help & --version subcommands
+│   ├── tail.rs                 # Live file & stdin log shipper into POST /api/v1/ingest
+│   ├── main.rs                 # Entrypoint, SQLite init & migrations, router & shutdown
+│   ├── models.rs               # Shared API & SQLite models (logs, tickets, alerts, digests)
 │   ├── state.rs                # AppState (pool, key, mpsc/broadcast, shutdown signal)
-│   ├── handlers/               # `assets.rs`, `dashboard.rs`, `ingest.rs`, `stream.rs`
-│   └── workers/                # `log_writer.rs`, `uptime_poller.rs`
+│   ├── services/               # `ai.rs` (multi-provider digest), `mailer.rs` (SMTP rustls)
+│   ├── handlers/               # `assets.rs`, `dashboard.rs`, `digest.rs`, `ingest.rs`, `notifications.rs`, `stream.rs`, `tickets.rs`
+│   └── workers/                # `digest_scheduler.rs`, `log_writer.rs`, `notifier.rs`, `retention.rs`, `uptime_poller.rs`
 └── frontend/                   # React + Shadcn UI + Recharts + Motion + Toastr (see `frontend/README.md`)
 ```
 

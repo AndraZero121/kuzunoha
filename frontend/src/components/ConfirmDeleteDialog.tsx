@@ -20,8 +20,8 @@ export function ConfirmDeleteDialog({
 		<NativeDialog
 			open={target !== null}
 			onClose={onCancel}
-			title="Delete Monitor Target?"
-			subtitle="This action removes the monitor and cascades deletion to all stored uptime checks."
+			title="Hapus Target Monitor?"
+			subtitle="Menghapus target monitor akan sekaligus menghapus seluruh riwayat probe uptime-nya dari SQLite."
 		>
 			{target ? (
 				<div className="space-y-4">
@@ -39,7 +39,7 @@ export function ConfirmDeleteDialog({
 							autoFocus
 							onClick={onCancel}
 						>
-							Cancel
+							Batal
 						</Button>
 						<Button
 							type="button"
@@ -48,7 +48,7 @@ export function ConfirmDeleteDialog({
 							onClick={onConfirm}
 						>
 							<Trash2 aria-hidden="true" />
-							{deleting ? "Deleting..." : "Delete Monitor"}
+							{deleting ? "Menghapus..." : "Hapus Monitor"}
 						</Button>
 					</div>
 				</div>

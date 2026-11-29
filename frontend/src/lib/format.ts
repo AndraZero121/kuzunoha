@@ -1,4 +1,4 @@
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
+const dateFormatter = new Intl.DateTimeFormat("id-ID", {
 	month: "short",
 	day: "2-digit",
 	hour: "2-digit",
@@ -6,7 +6,7 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 	second: "2-digit",
 });
 
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const rtf = new Intl.RelativeTimeFormat("id-ID", { numeric: "auto" });
 
 export function formatTimestamp(iso: string): string {
 	const parsed = new Date(iso);
@@ -42,15 +42,18 @@ export function formatSslStatus(days: number | null): {
 	severity: "ok" | "warn" | "danger" | "neutral";
 } {
 	if (days === null) {
-		return { label: "No SSL", severity: "neutral" };
+		return { label: "Tanpa SSL", severity: "neutral" };
 	}
 	if (days < 0) {
-		return { label: `Expired ${Math.abs(days)}d ago`, severity: "danger" };
+		return {
+			label: `Kedaluwarsa ${Math.abs(days)}h lalu`,
+			severity: "danger",
+		};
 	}
 	if (days <= 14) {
-		return { label: `${days}d left`, severity: "warn" };
+		return { label: `Sisa ${days}h`, severity: "warn" };
 	}
-	return { label: `${days}d left`, severity: "ok" };
+	return { label: `${days} hari`, severity: "ok" };
 }
 
 export function formatMetadataPretty(raw: string | null): string | null {

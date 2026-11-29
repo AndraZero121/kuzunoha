@@ -6,7 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [Unreleased]
+## [0.3.0] - 2026-11-29
+
+### ✨ Added
+- **Better Logs & Incident Ticket Lifecycle (`src/handlers/ingest.rs`, `src/workers/log_writer.rs`, `src/handlers/tickets.rs`, `frontend/src/routes/logs.tsx`)**:
+  - Extended `logs` schema with safe additive SQLite migrations (`ticket_id`, `trace_id`, `environment`, `host`) and indexed queries.
+  - Auto-generates `KZN-YYYYMMDD-XXXXXX` Ticket IDs for incoming `ERROR`/`FATAL` logs (or accepts client-supplied IDs), correlates hit counts in SQLite `tickets`, reopens `RESOLVED` tickets on regression, and adds an interactive Incident Tickets manager + `NDJSON`/`CSV` log export.
+- **Server-Filtered Streaming Logs & CLI Shipper (`src/handlers/stream.rs`, `src/tail.rs`, `frontend/src/routes/stream.tsx`)**:
+  - Added server-side SSE filtering (`level`, `service`, `ticket_id`, `environment`, `q`, `logs_only`) on `GET /api/v1/stream` plus a dedicated `/stream` Live Tail console with follow/pause and live `logs/s` metrics.
+  - Added `kuzunoha tail` / `ship` CLI command supporting live log file tailing (with rotation handling) and `stdin` streaming with JSON/logfmt severity parsing.
+- **Send Notification — Discord Webhook Alert Engine (`src/workers/notifier.rs`, `src/handlers/notifications.rs`, `frontend/src/routes/notifications.tsx`)**:
+  - Added backend Discord Webhook worker for monitor outages/recoveries, SSL `<= 14d` expiry, and `ERROR`/`FATAL` ticket alerts with per-channel cooldown deduplication, masked webhook previews, Test/Manual dispatch, and SQLite delivery audit logs.
+- **Mailer Resume with AI & Retention (`src/services/ai.rs`, `src/services/mailer.rs`, `src/workers/digest_scheduler.rs`, `src/workers/retention.rs`, `frontend/src/routes/digest.tsx`)**:
+  - Multi-provider AI telemetry digest generator (OpenAI-compatible / Groq / Ollama, Google Gemini, Anthropic Claude, and offline statistical fallback) with safe React Markdown preview, optional `lettre` (`rustls`) SMTP delivery, optional scheduled dispatch, and SQLite retention pruning (`RETENTION_DAYS`, preserving unresolved ticket logs).
+- **Root `.env` UI Key Sync, Hover Info Tooltips & UI Rewrite (`src/handlers/dashboard.rs`, `src/handlers/ingest.rs`, `frontend/src/`)**:
+  - Added `GET /api/v1/config` and `DASHBOARD_SYNC_ENV_KEY` (enabled by default) so the web console connects directly to `INGEST_API_KEY` from root `.env` out-of-the-box without manual key copy-paste.
+  - Fixed `Test Log` modal errors hiding behind `<dialog>` Top Layer by displaying prominent inline `role="alert"` banners (`InlineAlert`), JSON validation hints, quick severity presets, and returning JSON error diagnostics on HTTP `401`.
+  - Rewrote all console views (`/`, `/stream`, `/monitors`, `/logs`, `/notifications`, `/digest`) with cleaner Indonesian copy, `InfoHint` hover/focus/tap `(i)` tooltips across key metrics & fields, interactive 24-probe Heartbeat timelines with P95 latency, and 12-probe pulse columns.
+- **Containers & CI/CD (`Dockerfile.singleimg`, `docker-compose.yml`, `.github/workflows/`)**:
+  - Added `Dockerfile.singleimg` as a self-contained single-stage image option (`FROM rust:1-bookworm`) alongside the multi-stage `Dockerfile`.
+  - Updated `docker-compose.yml` to support `KUZUNOHA_DOCKERFILE`, v0.3.0 notification/AI/SMTP/retention env vars, and `/api/v1/health` checks.
+  - Updated `.github/workflows/ci.yml` and `.github/workflows/release.yml` to validate Compose syntax, build both `Dockerfile` and `Dockerfile.singleimg`, and publish both GHCR image variants plus tarballs.
 
 ---
 
@@ -65,7 +85,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SQLite initialization with `foreign_keys = ON`, `WAL` mode, `busy_timeout = 5s`, indexes, and empty-table monitor seeding.
 - Multi-stage `Dockerfile`, `docker-compose.yml`, `.env.example`, `.gitignore`, `.dockerignore`, and GitHub Actions CI (`ci.yml`) & Release (`release.yml`) workflows.
 
-[Unreleased]: https://github.com/AndraZero121/kuzunoha/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/AndraZero121/kuzunoha/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/AndraZero121/kuzunoha/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/AndraZero121/kuzunoha/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/AndraZero121/kuzunoha/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/AndraZero121/kuzunoha/releases/tag/v0.1.0

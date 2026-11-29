@@ -1,0 +1,53 @@
+# ==============================================================================
+# Kuzunoha — Single-Stage All-in-One Container Image (Single Base Image)
+# Membangun frontend (Bun + Vite) & backend (Rust + embedded assets) dalam satu stage.
+# Penggunaan:
+#   docker build -f Dockerfile.singleimg -t kuzunoha:singleimg .
+#   KUZUNOHA_DOCKERFILE=Dockerfile.singleimg docker compose up -d --build
+# ==============================================================================
+FROM rust:1-bookworm
+
+ENV BUN_INSTALL=/tmp/bun \
+    PATH="/tmp/bun/bin:${PATH}"
+
+# Pasang toolchain CMake (aws-lc-sys), unzip & curl (installer Bun + healthcheck),
+# serta siapkan user non-root `kuzunoha` di /data
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates cmake curl unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL https://bun.sh/install | bash \
+    && useradd --system --create-home --home-dir /data --shell /usr/sbin/nologin kuzunoha
+
+WORKDIR /app
+
+# Build frontend & backend dalam satu stage lalu bersihkan artefak build
+COPY frontend/package.json frontend/bun.lock ./frontend/
+COPY Cargo.toml Cargo.lock ./
+COPY frontend/ ./frontend/
+COPY src ./src
+
+RUN cd frontend \
+    && bun install --frozen-lockfile \
+    && bun run build \
+    && cd /app \
+    && cargo build --release --locked \
+    && install -m 0755 /app/target/release/kuzunoha /usr/local/bin/kuzunoha \
+    && rm -rf /app /tmp/bun /usr/local/cargo/registry /usr/local/cargo/git \
+    && chown -R kuzunoha:kuzunoha /data
+
+WORKDIR /data
+
+ENV BIND_ADDR=0.0.0.0:8080 \
+    DATABASE_URL=sqlite:/data/telemetry.db?mode=rwc \
+    RETENTION_DAYS=30 \
+    DASHBOARD_SYNC_ENV_KEY=true
+
+EXPOSE 8080
+VOLUME ["/data"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || exit 1
+
+USER kuzunoha
+
+ENTRYPOINT ["/usr/local/bin/kuzunoha"]

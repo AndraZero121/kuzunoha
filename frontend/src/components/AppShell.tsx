@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+	BellRing,
 	ExternalLink,
 	GitBranch,
 	KeyRound,
@@ -14,6 +15,7 @@ import {
 	RefreshCw,
 	ScrollText,
 	Send,
+	Sparkles,
 	Sun,
 	Terminal,
 	X,
@@ -23,6 +25,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTelemetry } from "../lib/telemetry-context";
 import type { ThemeMode } from "../lib/types";
 import { ApiKeyDialog } from "./ApiKeyDialog";
+import { InfoHint } from "./InfoHint";
 import { LogInspectorDialog } from "./LogInspectorDialog";
 import { TestLogDialog } from "./TestLogDialog";
 import { Badge } from "./ui/badge";
@@ -40,15 +43,36 @@ const THEME_OPTIONS: Array<{
 	label: string;
 	icon: typeof Sun;
 }> = [
-	{ value: "system", label: "System", icon: Terminal },
-	{ value: "light", label: "Light", icon: Sun },
-	{ value: "dark", label: "Dark", icon: Moon },
+	{ value: "system", label: "Sistem", icon: Terminal },
+	{ value: "light", label: "Terang", icon: Sun },
+	{ value: "dark", label: "Gelap", icon: Moon },
 ];
 
-const ROUTE_TITLES: Record<string, string> = {
-	"/": "Overview",
-	"/monitors": "Monitors",
-	"/logs": "Log Explorer",
+const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
+	"/": {
+		title: "Overview",
+		subtitle: "Ringkasan kesehatan endpoint & log real-time",
+	},
+	"/stream": {
+		title: "Live Stream",
+		subtitle: "Tail log real-time via Server-Sent Events",
+	},
+	"/monitors": {
+		title: "Monitors",
+		subtitle: "Kelola endpoint HTTP/HTTPS & inspeksi SSL",
+	},
+	"/logs": {
+		title: "Logs & Tiket",
+		subtitle: "Pencarian SQLite, korelasi Trace/Ticket ID & ekspor",
+	},
+	"/notifications": {
+		title: "Notifications",
+		subtitle: "Webhook Discord otomatis & pengumuman insiden manual",
+	},
+	"/digest": {
+		title: "AI Resume",
+		subtitle: "Ringkasan eksekutif AI & pengiriman email SMTP terjadwal",
+	},
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -61,6 +85,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 		theme,
 		setTheme,
 		apiKey,
+		apiKeyMode,
+		apiKeySource,
+		apiKeyMasked,
 		setApiKeyDialogOpen,
 		setTestLogDialogOpen,
 		refreshAll,
@@ -70,7 +97,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 	const pathname = useRouterState({
 		select: (s) => s.location.pathname,
 	});
-	const pageTitle = ROUTE_TITLES[pathname] ?? "Telemetry";
+	const routeMeta = ROUTE_META[pathname] ?? {
+		title: "Telemetri",
+		subtitle: "Konsol observabilitas Kuzunoha",
+	};
 
 	const [collapsed, setCollapsed] = useState(false);
 	const [drawerOpen, setDrawerOpen] = useState(false);
@@ -146,34 +176,71 @@ export function AppShell({ children }: { children: ReactNode }) {
 		sseState === "live"
 			? "Live SSE"
 			: sseState === "paused"
-				? "Paused"
+				? "Dijeda"
 				: sseState === "reconnecting"
-					? "Reconnecting"
-					: "Connecting";
+					? "Menyambung..."
+					: "Menghubungkan";
 
-	const navItems = [
+	const navGroups = [
 		{
-			to: "/",
-			label: "Overview",
-			icon: Radio,
-			badge: undefined as string | undefined,
-			alertDot: false,
+			heading: "Observability",
+			items: [
+				{
+					to: "/",
+					label: "Overview",
+					icon: Radio,
+					badge: undefined as string | undefined,
+					alertDot: false,
+				},
+				{
+					to: "/stream",
+					label: "Live Stream",
+					icon: Terminal,
+					badge: undefined as string | undefined,
+					alertDot: false,
+				},
+				{
+					to: "/monitors",
+					label: "Monitors",
+					icon: Monitor,
+					badge: String(monitors.length),
+					alertDot: downMonitors > 0,
+				},
+				{
+					to: "/logs",
+					label: "Logs & Tiket",
+					icon: ScrollText,
+					badge: totalLogs > 999 ? "999+" : String(totalLogs),
+					alertDot: false,
+				},
+			],
 		},
 		{
-			to: "/monitors",
-			label: "Monitors",
-			icon: Monitor,
-			badge: String(monitors.length),
-			alertDot: downMonitors > 0,
-		},
-		{
-			to: "/logs",
-			label: "Log Explorer",
-			icon: ScrollText,
-			badge: totalLogs > 999 ? "999+" : String(totalLogs),
-			alertDot: false,
+			heading: "Otomasi & AI",
+			items: [
+				{
+					to: "/notifications",
+					label: "Notifications",
+					icon: BellRing,
+					badge: undefined as string | undefined,
+					alertDot: false,
+				},
+				{
+					to: "/digest",
+					label: "AI Resume",
+					icon: Sparkles,
+					badge: undefined as string | undefined,
+					alertDot: false,
+				},
+			],
 		},
 	] as const;
+
+	const keyStatusLabel = apiKey
+		? apiKeyMode === "env"
+			? `Terhubung (${apiKeySource})`
+			: "Manual Key"
+		: "Belum Diatur";
 
 	const renderSidebarContent = (
 		isCompact: boolean,
@@ -207,7 +274,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								) : null}
 							</span>
 							<span className="block truncate text-[11px] text-muted-foreground">
-								Telemetry Console
+								Observability Console
 							</span>
 						</span>
 					) : null}
@@ -220,7 +287,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 						size="icon-sm"
 						autoFocus
 						onClick={closeDrawer}
-						aria-label="Close navigation menu"
+						aria-label="Tutup menu navigasi"
 					>
 						<X aria-hidden="true" />
 					</Button>
@@ -228,80 +295,94 @@ export function AppShell({ children }: { children: ReactNode }) {
 			</div>
 
 			<div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-				<nav aria-label={closeDrawer ? "Mobile" : "Primary"}>
-					{!isCompact ? (
-						<div className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-							Observability
-						</div>
-					) : null}
-					<ul className="m-0 list-none space-y-1 p-0">
-						{navItems.map((item) => {
-							const Icon = item.icon;
-							const isActive =
-								item.to === "/"
-									? pathname === "/"
-									: pathname.startsWith(item.to);
+				<nav
+					aria-label={closeDrawer ? "Menu Mobile" : "Navigasi Utama"}
+					className="space-y-4"
+				>
+					{navGroups.map((group) => (
+						<div key={group.heading}>
+							{!isCompact ? (
+								<div className="mb-2 px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+									{group.heading}
+								</div>
+							) : null}
+							<ul className="m-0 list-none space-y-1 p-0">
+								{group.items.map((item) => {
+									const Icon = item.icon;
+									const isActive =
+										item.to === "/"
+											? pathname === "/"
+											: pathname.startsWith(item.to);
 
-							const linkEl = (
-								<Link
-									to={item.to}
-									activeOptions={{ exact: item.to === "/" }}
-									onClick={closeDrawer}
-									className={`relative flex h-9 items-center rounded-md px-2.5 text-sm font-medium no-underline transition-colors ${
-										isCompact ? "justify-center" : "justify-between"
-									} ${
-										isActive
-											? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
-											: "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-									}`}
-								>
-									<span className="flex items-center gap-2.5 leading-none">
-										<Icon className="size-4 shrink-0" aria-hidden="true" />
-										{!isCompact ? <span>{item.label}</span> : null}
-									</span>
-									{!isCompact && item.badge !== undefined ? (
-										<span className="flex items-center gap-1.5">
-											{item.alertDot ? (
-												<>
-													<span
-														className="size-1.5 rounded-full bg-[var(--down)]"
-														aria-hidden="true"
-													/>
-													<span className="sr-only">
-														Down monitors detected
-													</span>
-												</>
-											) : null}
-											<span className="kz-count-pill bg-background/80 text-muted-foreground">
-												{item.badge}
+									const linkEl = (
+										<Link
+											to={item.to}
+											activeOptions={{ exact: item.to === "/" }}
+											onClick={closeDrawer}
+											className={`relative flex h-9 items-center rounded-md px-2.5 text-sm font-medium no-underline transition-colors ${
+												isCompact ? "justify-center" : "justify-between"
+											} ${
+												isActive
+													? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
+													: "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+											}`}
+										>
+											<span className="flex items-center gap-2.5 leading-none">
+												<Icon className="size-4 shrink-0" aria-hidden="true" />
+												{!isCompact ? <span>{item.label}</span> : null}
 											</span>
-										</span>
-									) : null}
-								</Link>
-							);
+											{!isCompact && item.badge !== undefined ? (
+												<span className="flex items-center gap-1.5">
+													{item.alertDot ? (
+														<>
+															<span
+																className="size-1.5 rounded-full bg-[var(--down)]"
+																aria-hidden="true"
+															/>
+															<span className="sr-only">
+																Ada monitor yang sedang down
+															</span>
+														</>
+													) : null}
+													<span className="kz-count-pill bg-background/80 text-muted-foreground">
+														{item.badge}
+													</span>
+												</span>
+											) : null}
+										</Link>
+									);
 
-							return (
-								<li key={item.to}>
-									{isCompact ? (
-										<Tooltip>
-											<TooltipTrigger asChild>{linkEl}</TooltipTrigger>
-											<TooltipContent side="right">{item.label}</TooltipContent>
-										</Tooltip>
-									) : (
-										linkEl
-									)}
-								</li>
-							);
-						})}
-					</ul>
+									return (
+										<li key={item.to}>
+											{isCompact ? (
+												<Tooltip>
+													<TooltipTrigger asChild>{linkEl}</TooltipTrigger>
+													<TooltipContent side="right">
+														{item.label}
+													</TooltipContent>
+												</Tooltip>
+											) : (
+												linkEl
+											)}
+										</li>
+									);
+								})}
+							</ul>
+						</div>
+					))}
 				</nav>
 
 				<Separator />
 
 				{!isCompact ? (
-					<div className="space-y-3 px-2">
-						<div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-							Telemetry Controls
+					<div className="space-y-2.5 px-2">
+						<div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+							<span>Koneksi API</span>
+							<InfoHint
+								label="Penjelasan koneksi INGEST_API_KEY"
+								title="Koneksi .env INGEST_API_KEY"
+								description="Secara default UI menyinkronkan kunci otentikasi dari file .env di root project agar Test Log dan perubahan monitor/tiket langsung bekerja."
+							/>
 						</div>
 
 						<button
@@ -310,18 +391,25 @@ export function AppShell({ children }: { children: ReactNode }) {
 								closeDrawer?.();
 								setApiKeyDialogOpen(true);
 							}}
-							className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-border bg-card px-3 py-2 text-left text-xs transition-colors hover:bg-accent"
+							className="flex w-full cursor-pointer flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2 text-left text-xs transition-colors hover:bg-accent"
 						>
-							<span className="flex items-center gap-2 font-medium">
-								<KeyRound
-									className={`size-3.5 ${apiKey ? "text-[var(--up)]" : "text-[var(--warn)]"}`}
+							<div className="flex w-full items-center justify-between gap-2">
+								<span className="flex items-center gap-1.5 font-medium">
+									<KeyRound
+										className={`size-3.5 ${apiKey ? "text-[var(--up)]" : "text-[var(--warn)]"}`}
+										aria-hidden="true"
+									/>
+									<span>INGEST_API_KEY</span>
+								</span>
+								<span
+									className={`size-2 rounded-full ${apiKey ? "bg-[var(--up)]" : "bg-[var(--warn)]"}`}
 									aria-hidden="true"
 								/>
-								<span>API Key</span>
-							</span>
-							<span className="font-mono text-[11px] text-muted-foreground">
-								{apiKey ? "Configured" : "Not set"}
-							</span>
+							</div>
+							<div className="flex w-full items-center justify-between font-mono text-[11px] text-muted-foreground">
+								<span>{keyStatusLabel}</span>
+								{apiKeyMasked ? <span>{apiKeyMasked}</span> : null}
+							</div>
 						</button>
 					</div>
 				) : (
@@ -333,7 +421,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 									variant="ghost"
 									size="icon-sm"
 									onClick={() => setApiKeyDialogOpen(true)}
-									aria-label="Configure API Key"
+									aria-label="Konfigurasi INGEST_API_KEY"
 								>
 									<KeyRound
 										className={
@@ -343,9 +431,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 									/>
 								</Button>
 							</TooltipTrigger>
-							<TooltipContent side="right">
-								{apiKey ? "API Key Set" : "Set API Key"}
-							</TooltipContent>
+							<TooltipContent side="right">{keyStatusLabel}</TooltipContent>
 						</Tooltip>
 					</div>
 				)}
@@ -354,7 +440,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 			<div className="border-t border-sidebar-border p-2.5">
 				{!isCompact ? (
 					<fieldset className="m-0 grid grid-cols-3 gap-1 rounded-lg border border-border bg-background p-1">
-						<legend className="sr-only">Theme mode</legend>
+						<legend className="sr-only">Mode tema tampilan</legend>
 						{THEME_OPTIONS.map((opt) => {
 							const Icon = opt.icon;
 							const selected = theme === opt.value;
@@ -393,7 +479,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 												: "system",
 									)
 								}
-								aria-label={`Switch theme (current: ${theme})`}
+								aria-label={`Ubah tema (saat ini: ${theme})`}
 							>
 								{theme === "dark" ? (
 									<Moon aria-hidden="true" />
@@ -404,7 +490,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								)}
 							</Button>
 						</TooltipTrigger>
-						<TooltipContent side="right">Theme: {theme}</TooltipContent>
+						<TooltipContent side="right">Tema: {theme}</TooltipContent>
 					</Tooltip>
 				)}
 			</div>
@@ -415,13 +501,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 		<TooltipProvider>
 			<div className="flex min-h-dvh bg-background text-foreground">
 				<a href="#main-content" className="skip-link">
-					Skip to main content
+					Lewati ke konten utama
 				</a>
 
 				{/* Desktop Collapsible Sidebar */}
 				<motion.aside
 					initial={false}
-					animate={{ width: collapsed ? 68 : 248 }}
+					animate={{ width: collapsed ? 68 : 252 }}
 					transition={{ duration: 0.18, ease: "easeOut" }}
 					className="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar lg:flex"
 				>
@@ -432,7 +518,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 				<dialog
 					ref={drawerRef}
 					id={drawerId}
-					aria-label="Navigation drawer"
+					aria-label="Drawer navigasi"
 					onClose={() => setDrawerOpen(false)}
 					className="kz-drawer lg:hidden"
 				>
@@ -449,7 +535,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								size="icon-sm"
 								className="lg:hidden"
 								onClick={() => setDrawerOpen(true)}
-								aria-label="Open navigation menu"
+								aria-label="Buka menu navigasi"
 								aria-expanded={drawerOpen}
 								aria-controls={drawerId}
 							>
@@ -462,7 +548,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								size="icon-sm"
 								className="hidden lg:inline-flex"
 								onClick={() => setCollapsed((prev) => !prev)}
-								aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+								aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
 							>
 								{collapsed ? (
 									<PanelLeftOpen aria-hidden="true" />
@@ -478,7 +564,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 							<div className="flex min-w-0 items-center gap-2">
 								<span className="truncate text-sm font-semibold text-foreground">
-									{pageTitle}
+									{routeMeta.title}
 								</span>
 								<output aria-live="polite" className="inline-flex shrink-0">
 									<Badge variant={streamBadgeVariant} className="gap-1.5">
@@ -492,6 +578,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 										<span className="hidden sm:inline">{streamLabel}</span>
 									</Badge>
 								</output>
+								<span className="hidden md:inline-flex">
+									<InfoHint
+										label="Status koneksi live stream SSE"
+										title="Aliran Telemetri SSE Real-Time"
+										description="Menunjukkan status koneksi Server-Sent Events (/api/v1/stream). Saat hijau (Live SSE), log masuk dan status monitor diperbarui instan tanpa reload halaman."
+									/>
+								</span>
 							</div>
 						</div>
 
@@ -501,17 +594,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 								variant="outline"
 								size="sm"
 								onClick={toggleStream}
-								aria-label={streamPaused ? "Resume stream" : "Pause stream"}
+								aria-label={streamPaused ? "Lanjutkan stream" : "Jeda stream"}
 							>
 								{streamPaused ? (
 									<>
 										<Play aria-hidden="true" />
-										<span className="hidden md:inline">Resume</span>
+										<span className="hidden md:inline">Lanjutkan</span>
 									</>
 								) : (
 									<>
 										<Pause aria-hidden="true" />
-										<span className="hidden md:inline">Pause</span>
+										<span className="hidden md:inline">Jeda</span>
 									</>
 								)}
 							</Button>
@@ -522,7 +615,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								size="icon-sm"
 								onClick={() => void handleRefresh()}
 								disabled={refreshing}
-								aria-label="Refresh telemetry data"
+								aria-label="Muat ulang data telemetri"
 							>
 								<RefreshCw
 									className={refreshing ? "animate-spin" : ""}
@@ -534,9 +627,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 								type="button"
 								size="sm"
 								onClick={() => setTestLogDialogOpen(true)}
+								aria-label="Send test log"
 							>
 								<Send aria-hidden="true" />
-								<span>Test Log</span>
+								<span className="hidden sm:inline">Test Log</span>
 							</Button>
 						</div>
 					</header>
@@ -544,7 +638,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 					<main
 						id="main-content"
 						tabIndex={-1}
-						className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 lg:px-8"
+						className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
 					>
 						{children}
 					</main>
@@ -572,17 +666,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 									) : null}
 								</div>
 								<p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-									Self-hosted real-time uptime &amp; log telemetry dashboard.
+									Konsol observabilitas self-hosted untuk pemantauan uptime,
+									sertifikat SSL, tiket insiden log, dan ringkasan AI.
 								</p>
 							</div>
 
 							<div className="grid grid-cols-2 gap-6 text-xs sm:grid-cols-3 lg:col-span-7">
 								<div className="space-y-2">
-									<div className="font-semibold text-foreground">Console</div>
+									<div className="font-semibold text-foreground">Navigasi</div>
 									<ul className="m-0 list-none space-y-1.5 p-0 text-muted-foreground">
 										<li>
 											<Link to="/" className="hover:text-foreground">
 												Overview
+											</Link>
+										</li>
+										<li>
+											<Link to="/stream" className="hover:text-foreground">
+												Live Stream
 											</Link>
 										</li>
 										<li>
@@ -592,7 +692,20 @@ export function AppShell({ children }: { children: ReactNode }) {
 										</li>
 										<li>
 											<Link to="/logs" className="hover:text-foreground">
-												Log Explorer
+												Logs &amp; Tiket
+											</Link>
+										</li>
+										<li>
+											<Link
+												to="/notifications"
+												className="hover:text-foreground"
+											>
+												Notifications
+											</Link>
+										</li>
+										<li>
+											<Link to="/digest" className="hover:text-foreground">
+												AI Resume
 											</Link>
 										</li>
 									</ul>
@@ -600,7 +713,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 								<div className="space-y-2">
 									<div className="font-semibold text-foreground">
-										Live Pipeline
+										Status Pipeline
 									</div>
 									<ul className="m-0 list-none space-y-1.5 p-0 font-mono text-[11px] text-muted-foreground kz-tabular">
 										<li>
@@ -608,22 +721,26 @@ export function AppShell({ children }: { children: ReactNode }) {
 											<span className="text-foreground">{streamLabel}</span>
 										</li>
 										<li>
-											Monitors:{" "}
+											Monitor:{" "}
 											<span className="text-foreground">
 												{upMonitors}/{activeMonitors.length} UP
 											</span>
 										</li>
 										<li>
-											Logs:{" "}
+											Log Tersimpan:{" "}
 											<span className="text-foreground">
 												{totalLogs.toLocaleString()}
 											</span>
+										</li>
+										<li>
+											API Key:{" "}
+											<span className="text-foreground">{keyStatusLabel}</span>
 										</li>
 									</ul>
 								</div>
 
 								<div className="col-span-2 space-y-2 sm:col-span-1">
-									<div className="font-semibold text-foreground">Resources</div>
+									<div className="font-semibold text-foreground">Tautan</div>
 									<ul className="m-0 list-none space-y-1.5 p-0 text-muted-foreground">
 										<li>
 											<a
@@ -644,7 +761,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 												className="inline-flex items-center gap-1 hover:text-foreground"
 											>
 												<GitBranch className="size-3" aria-hidden="true" />
-												GitHub Repository
+												Repositori GitHub
 											</a>
 										</li>
 										<li>
@@ -653,7 +770,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 												onClick={() => setApiKeyDialogOpen(true)}
 												className="cursor-pointer hover:text-foreground"
 											>
-												{apiKey ? "Manage API Key" : "Configure API Key"}
+												Kelola INGEST_API_KEY
 											</button>
 										</li>
 									</ul>

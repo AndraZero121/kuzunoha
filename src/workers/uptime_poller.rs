@@ -51,7 +51,7 @@ pub fn build_direct_http_client() -> Client {
         .expect("Gagal membuat reqwest HTTP client")
 }
 
-fn is_loopback_url(raw_url: &str) -> bool {
+pub fn is_loopback_url(raw_url: &str) -> bool {
     let Ok(parsed) = Url::parse(raw_url) else {
         return false;
     };

@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { formatTimestamp } from "../lib/format";
 import { useTelemetry } from "../lib/telemetry-context";
+import { InfoHint } from "./InfoHint";
 import { Badge } from "./ui/badge";
 import {
 	Card,
@@ -36,7 +37,7 @@ import {
 
 const latencyChartConfig: ChartConfig = {
 	latencyMs: {
-		label: "Latency",
+		label: "Latensi",
 		color: "var(--chart-1)",
 	},
 };
@@ -56,7 +57,7 @@ const logVolumeConfig: ChartConfig = {
 	},
 };
 
-const shortTimeFmt = new Intl.DateTimeFormat(undefined, {
+const shortTimeFmt = new Intl.DateTimeFormat("id-ID", {
 	hour: "2-digit",
 	minute: "2-digit",
 	second: "2-digit",
@@ -91,7 +92,7 @@ function LatencyStatusDot({ cx, cy, payload }: DotRenderProps) {
 		<circle
 			cx={cx}
 			cy={cy}
-			r={payload.isUp ? 2.5 : 4}
+			r={payload.isUp ? 2.5 : 4.5}
 			fill={payload.isUp ? "var(--chart-1)" : "var(--down)"}
 			stroke="var(--card)"
 			strokeWidth={1.5}
@@ -132,15 +133,29 @@ export function TelemetryCharts() {
 
 	const latencyStats = useMemo(() => {
 		if (latencySeries.length === 0) {
-			return { latest: null, avg: null, peak: null, upPct: null };
+			return {
+				latest: null,
+				avg: null,
+				p95: null,
+				peak: null,
+				upPct: null,
+			};
 		}
 		const latest = latencySeries[latencySeries.length - 1]?.latencyMs ?? null;
 		const sum = latencySeries.reduce((acc, p) => acc + p.latencyMs, 0);
 		const avg = Math.round(sum / latencySeries.length);
-		const peak = Math.max(...latencySeries.map((p) => p.latencyMs));
+		const sorted = [...latencySeries]
+			.map((p) => p.latencyMs)
+			.sort((a, b) => a - b);
+		const p95Idx = Math.min(
+			sorted.length - 1,
+			Math.floor(sorted.length * 0.95),
+		);
+		const p95 = sorted[p95Idx] ?? null;
+		const peak = sorted[sorted.length - 1] ?? null;
 		const upCount = latencySeries.filter((p) => p.isUp).length;
 		const upPct = Math.round((upCount / latencySeries.length) * 100);
-		return { latest, avg, peak, upPct };
+		return { latest, avg, p95, peak, upPct };
 	}, [latencySeries]);
 
 	const logBuckets = useMemo(() => {
@@ -164,7 +179,7 @@ export function TelemetryCharts() {
 			return {
 				slot:
 					idx === bucketCount - 1
-						? "Now"
+						? "Kini"
 						: shortTimeFmt.format(new Date(bucketEnd)),
 				info: 0,
 				warn: 0,
@@ -205,7 +220,7 @@ export function TelemetryCharts() {
 
 	return (
 		<section
-			aria-label="Real-time telemetry charts"
+			aria-label="Grafik telemetri real-time"
 			className="grid grid-cols-1 gap-4 lg:grid-cols-12"
 		>
 			<Card className="lg:col-span-7">
@@ -216,22 +231,26 @@ export function TelemetryCharts() {
 								className="size-4 shrink-0 text-[var(--chart-1)]"
 								aria-hidden="true"
 							/>
-							<CardTitle className="text-sm">Real-Time Probe Latency</CardTitle>
+							<CardTitle className="text-sm">Latensi Probe Real-Time</CardTitle>
+							<InfoHint
+								label="Penjelasan grafik latensi probe"
+								title="Grafik Latensi HTTP/TLS"
+								description="Menampilkan tren waktu respons (ms) dari 36 sampel probe terbaru. Titik merah menandakan probe gagal atau timeout, sedangkan lonjakan tajam menandakan bottleneck upstream."
+							/>
 						</div>
 						<CardDescription>
-							Live HTTP response time across SSE check intervals (red markers =
-							failed checks)
+							Respons HTTP per interval cek 30 detik (titik merah = probe gagal)
 						</CardDescription>
 					</div>
 					<Select value={selectedMonitor} onValueChange={setSelectedMonitor}>
 						<SelectTrigger
-							aria-label="Select monitor for latency chart"
-							className="w-full sm:w-44"
+							aria-label="Pilih target monitor untuk grafik latensi"
+							className="w-full sm:w-48"
 						>
-							<SelectValue placeholder="All Monitors" />
+							<SelectValue placeholder="Semua Monitor" />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="all">All Monitors</SelectItem>
+							<SelectItem value="all">Semua Monitor</SelectItem>
 							{monitors.map((m) => (
 								<SelectItem key={m.id} value={String(m.id)}>
 									{m.name}
@@ -242,9 +261,9 @@ export function TelemetryCharts() {
 				</CardHeader>
 
 				<CardContent className="pt-4">
-					<div className="mb-4 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs sm:grid-cols-4">
+					<div className="mb-4 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs sm:grid-cols-5">
 						<div>
-							<span className="text-muted-foreground">Latest</span>
+							<span className="text-muted-foreground">Terakhir</span>
 							<div className="mt-0.5 font-mono font-semibold kz-tabular">
 								{latencyStats.latest !== null
 									? `${latencyStats.latest} ms`
@@ -252,19 +271,25 @@ export function TelemetryCharts() {
 							</div>
 						</div>
 						<div>
-							<span className="text-muted-foreground">Avg</span>
+							<span className="text-muted-foreground">Rata-rata</span>
 							<div className="mt-0.5 font-mono font-semibold kz-tabular">
 								{latencyStats.avg !== null ? `${latencyStats.avg} ms` : "—"}
 							</div>
 						</div>
 						<div>
-							<span className="text-muted-foreground">Peak</span>
+							<span className="text-muted-foreground">P95</span>
+							<div className="mt-0.5 font-mono font-semibold kz-tabular">
+								{latencyStats.p95 !== null ? `${latencyStats.p95} ms` : "—"}
+							</div>
+						</div>
+						<div>
+							<span className="text-muted-foreground">Puncak</span>
 							<div className="mt-0.5 font-mono font-semibold kz-tabular">
 								{latencyStats.peak !== null ? `${latencyStats.peak} ms` : "—"}
 							</div>
 						</div>
 						<div>
-							<span className="text-muted-foreground">Window UP</span>
+							<span className="text-muted-foreground">Sukses Window</span>
 							<div className="mt-0.5 font-mono font-semibold kz-tabular">
 								{latencyStats.upPct !== null ? `${latencyStats.upPct}%` : "—"}
 							</div>
@@ -272,9 +297,9 @@ export function TelemetryCharts() {
 					</div>
 
 					{latencySeries.length === 0 ? (
-						<div className="flex h-56 items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
-							Waiting for probe samples. Click &ldquo;Check&rdquo; on any
-							monitor or wait for the 30s poller.
+						<div className="flex h-56 items-center justify-center rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+							Menunggu sampel probe. Klik tombol &ldquo;Cek&rdquo; pada kartu
+							monitor atau tunggu siklus polling 30 detik berikutnya.
 						</div>
 					) : (
 						<ChartContainer
@@ -331,7 +356,7 @@ export function TelemetryCharts() {
 												if (!row) {
 													return "";
 												}
-												return `${row.monitorName} · HTTP ${row.statusCode || "ERR"} (${row.fullTime})`;
+												return `${row.monitorName} · ${row.isUp ? "UP" : "DOWN"} · HTTP ${row.statusCode || "ERR"} (${row.fullTime})`;
 											}}
 											valueFormatter={(val) => `${String(val)} ms`}
 										/>
@@ -360,17 +385,22 @@ export function TelemetryCharts() {
 							className="size-4 text-[var(--chart-2)]"
 							aria-hidden="true"
 						/>
-						<CardTitle className="text-sm">Live Log Throughput</CardTitle>
+						<CardTitle className="text-sm">Distribusi Throughput Log</CardTitle>
+						<InfoHint
+							label="Penjelasan grafik throughput log"
+							title="Volume & Severity Log Live"
+							description="Mengelompokkan event log ke dalam 8 jendela waktu berjalan menurut tingkat keparahan. Diperbarui otomatis via SSE dan SQLite."
+						/>
 					</div>
 					<CardDescription>
-						Rolling severity volume across recent &amp; SSE-streamed logs
+						Kepadatan log berdasarkan level keparahan (INFO, WARN, ERROR/FATAL)
 					</CardDescription>
 					<CardAction>
 						<Badge
 							variant="outline"
 							className="font-mono leading-none kz-tabular"
 						>
-							{logs.length} buffered
+							{logs.length} di memori
 						</Badge>
 					</CardAction>
 				</CardHeader>
@@ -407,7 +437,7 @@ export function TelemetryCharts() {
 								className="size-2 rounded-full bg-[var(--chart-5)]"
 								aria-hidden="true"
 							/>
-							<span>ERROR</span>
+							<span>ERROR/FATAL</span>
 							<span className="font-mono">{severityTotals.error}</span>
 						</Badge>
 					</div>

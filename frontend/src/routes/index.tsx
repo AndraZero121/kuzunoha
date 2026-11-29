@@ -12,11 +12,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { useId, useMemo, useState } from "react";
 import { LogLevelBadge } from "../components/Badges";
 import { ConfirmDeleteDialog } from "../components/ConfirmDeleteDialog";
+import { InfoHint } from "../components/InfoHint";
 import { MonitorCard } from "../components/MonitorCard";
 import { TelemetryCharts } from "../components/TelemetryCharts";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardDescription,
 	CardHeader,
 	CardTitle,
@@ -65,18 +68,24 @@ function OverviewPage() {
 
 		const latencies = monitors
 			.map((m) => m.latest_check?.latency_ms)
-			.filter((v): v is number => typeof v === "number");
+			.filter((v): v is number => typeof v === "number")
+			.sort((a, b) => a - b);
 		const avgLatency =
 			latencies.length > 0
 				? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
 				: null;
+		const p95Latency =
+			latencies.length > 0
+				? (latencies[
+						Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))
+					] ?? null)
+				: null;
 
-		const sslAlerts = monitors.filter(
-			(m) =>
-				m.latest_check?.ssl_days_remaining !== null &&
-				m.latest_check?.ssl_days_remaining !== undefined &&
-				m.latest_check.ssl_days_remaining <= 14,
-		).length;
+		const sslDays = monitors
+			.map((m) => m.latest_check?.ssl_days_remaining)
+			.filter((v): v is number => typeof v === "number");
+		const sslAlerts = sslDays.filter((d) => d <= 14).length;
+		const minSslDays = sslDays.length > 0 ? Math.min(...sslDays) : null;
 
 		const errorCount = (levelCounts.ERROR ?? 0) + (levelCounts.FATAL ?? 0);
 
@@ -86,7 +95,9 @@ function OverviewPage() {
 			upCount,
 			downCount,
 			avgLatency,
+			p95Latency,
 			sslAlerts,
+			minSslDays,
 			errorCount,
 		};
 	}, [monitors, levelCounts]);
@@ -104,6 +115,9 @@ function OverviewPage() {
 				return (
 					log.service.toLowerCase().includes(q) ||
 					log.message.toLowerCase().includes(q) ||
+					(log.ticket_id ?? "").toLowerCase().includes(q) ||
+					(log.trace_id ?? "").toLowerCase().includes(q) ||
+					(log.environment ?? "").toLowerCase().includes(q) ||
 					(log.metadata ?? "").toLowerCase().includes(q)
 				);
 			})
@@ -117,18 +131,18 @@ function OverviewPage() {
 			if (res.type === "Uptime") {
 				if (res.payload.is_up) {
 					notify.success(
-						`${monitor.name} responded HTTP ${res.payload.status} in ${res.payload.latency_ms}ms`,
-						"Check Passed",
+						`${monitor.name} merespons HTTP ${res.payload.status} dalam ${res.payload.latency_ms}ms`,
+						"Probe Sukses",
 					);
 				} else {
 					notify.error(
 						`${monitor.name}: ${res.payload.error ?? `HTTP ${res.payload.status}`}`,
-						"Check Failed",
+						"Probe Gagal",
 					);
 				}
 			}
 		} catch (err) {
-			handleApiError(err, "Immediate Check Failed");
+			handleApiError(err, "Probe Instan Gagal");
 		} finally {
 			setCheckingId(null);
 		}
@@ -141,11 +155,11 @@ function OverviewPage() {
 			});
 			await refreshMonitors();
 			notify.info(
-				`${updated.name} is now ${updated.active ? "active" : "paused"}`,
-				"Monitor Updated",
+				`${updated.name} kini ${updated.active ? "aktif dipantau" : "dijeda"}`,
+				"Monitor Diperbarui",
 			);
 		} catch (err) {
-			handleApiError(err, "Update Monitor Failed");
+			handleApiError(err, "Gagal Memperbarui Monitor");
 		}
 	};
 
@@ -157,10 +171,13 @@ function OverviewPage() {
 		try {
 			await deleteMonitor(apiKey, deleteTarget.id);
 			await refreshMonitors();
-			notify.success(`Deleted ${deleteTarget.name}`, "Monitor Removed");
+			notify.success(
+				`Monitor "${deleteTarget.name}" dihapus`,
+				"Monitor Dihapus",
+			);
 			setDeleteTarget(null);
 		} catch (err) {
-			handleApiError(err, "Delete Monitor Failed");
+			handleApiError(err, "Gagal Menghapus Monitor");
 		} finally {
 			setDeleting(false);
 		}
@@ -171,36 +188,48 @@ function OverviewPage() {
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div>
 					<h1 className="kz-page-title font-semibold tracking-tight text-foreground">
-						Telemetry Overview
+						Ringkasan Telemetri Sistem
 					</h1>
 					<p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-						Real-time endpoint latency, SSL validity, and live log throughput.
+						Pantau ketersediaan endpoint, latensi respons, validitas SSL, dan
+						aliran log insiden dalam satu layar real-time.
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					<Button variant="outline" size="sm" asChild>
 						<Link to="/monitors">
-							Manage Monitors
+							Kelola Monitor
+							<ArrowUpRight aria-hidden="true" />
+						</Link>
+					</Button>
+					<Button variant="outline" size="sm" asChild>
+						<Link to="/stream">
+							Live Stream
 							<ArrowUpRight aria-hidden="true" />
 						</Link>
 					</Button>
 					<Button variant="outline" size="sm" asChild>
 						<Link to="/logs">
-							Explore Logs
+							Logs &amp; Tiket
 							<ArrowUpRight aria-hidden="true" />
 						</Link>
 					</Button>
 				</div>
 			</div>
 
-			{/* Architectural Metric Strip (responsive 2x2 on mobile/tablet, 4x1 on desktop) */}
-			<section aria-label="Key telemetry metrics">
+			{/* Architectural Metric Strip (2x2 mobile/tablet, 4x1 desktop) */}
+			<section aria-label="Metrik telemetri utama">
 				<Card className="overflow-hidden">
 					<div className="grid grid-cols-2 lg:grid-cols-4">
 						<div className="flex items-start justify-between border-r border-b border-border p-3.5 sm:p-4 lg:border-b-0">
 							<div className="min-w-0">
-								<div className="text-xs font-medium text-muted-foreground">
-									Availability
+								<div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+									<span>Ketersediaan</span>
+									<InfoHint
+										label="Penjelasan metrik Ketersediaan"
+										title="Target UP vs Aktif"
+										description="Menghitung target monitor aktif yang mengembalikan status sehat (HTTP 2xx/3xx). Target DOWN memicu notifikasi real-time & Discord."
+									/>
 								</div>
 								<div className="mt-1.5 font-mono text-xl font-bold sm:text-2xl kz-tabular">
 									{stats.upCount}/{stats.activeCount}
@@ -208,10 +237,10 @@ function OverviewPage() {
 								<div className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
 									{stats.downCount > 0 ? (
 										<span className="font-medium text-[var(--down)]">
-											{stats.downCount} down right now
+											{stats.downCount} target sedang down
 										</span>
 									) : (
-										<span>{stats.totalMonitors} targets</span>
+										<span>dari {stats.totalMonitors} total target</span>
 									)}
 								</div>
 							</div>
@@ -223,14 +252,21 @@ function OverviewPage() {
 
 						<div className="flex items-start justify-between border-b border-border p-3.5 sm:p-4 lg:border-r lg:border-b-0">
 							<div className="min-w-0">
-								<div className="text-xs font-medium text-muted-foreground">
-									Avg Response
+								<div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+									<span>Latensi Probe</span>
+									<InfoHint
+										label="Penjelasan metrik Latensi Probe"
+										title="Rata-rata & P95 Latensi"
+										description="Waktu respons round-trip dari probe terbaru ke semua endpoint aktif. P95 memperlihatkan ambang latensi pada kondisi lambat."
+									/>
 								</div>
 								<div className="mt-1.5 font-mono text-xl font-bold sm:text-2xl kz-tabular">
 									{stats.avgLatency !== null ? `${stats.avgLatency}ms` : "—"}
 								</div>
-								<div className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-									latest probe
+								<div className="mt-1 text-[11px] text-muted-foreground sm:text-xs kz-tabular">
+									{stats.p95Latency !== null
+										? `p95: ${stats.p95Latency}ms · probe terakhir`
+										: "menunggu sampel probe"}
 								</div>
 							</div>
 							<Gauge
@@ -241,20 +277,28 @@ function OverviewPage() {
 
 						<div className="flex items-start justify-between border-r border-border p-3.5 sm:p-4">
 							<div className="min-w-0">
-								<div className="text-xs font-medium text-muted-foreground">
-									Stored Logs
+								<div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+									<span>Total Log &amp; Error</span>
+									<InfoHint
+										label="Penjelasan metrik Total Log"
+										title="Penyimpanan Log & Auto-Tiket"
+										description="Total log tersimpan di SQLite WAL (dipangkas sesuai RETENTION_DAYS). Log ERROR/FATAL otomatis membuka Ticket ID (KZN-...)."
+									/>
 								</div>
 								<div className="mt-1.5 font-mono text-xl font-bold sm:text-2xl kz-tabular">
 									{totalLogs.toLocaleString()}
 								</div>
 								<div className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
 									{stats.errorCount > 0 ? (
-										<span className="inline-flex items-center gap-1 font-medium text-[var(--down)] kz-tabular">
+										<Link
+											to="/logs"
+											className="inline-flex items-center gap-1 font-medium text-[var(--down)] hover:underline kz-tabular"
+										>
 											<AlertTriangle className="size-3" aria-hidden="true" />
 											{stats.errorCount} error/fatal
-										</span>
+										</Link>
 									) : (
-										<span>0 errors logged</span>
+										<span>0 log error tercatat</span>
 									)}
 								</div>
 							</div>
@@ -266,19 +310,26 @@ function OverviewPage() {
 
 						<div className="flex items-start justify-between p-3.5 sm:p-4">
 							<div className="min-w-0">
-								<div className="text-xs font-medium text-muted-foreground">
-									SSL Alerts
+								<div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+									<span>Keamanan SSL</span>
+									<InfoHint
+										label="Penjelasan metrik Keamanan SSL"
+										title="Peringatan Sertifikat TLS"
+										description="Memantau sisa hari sertifikat X.509 pada target HTTPS. Peringatan aktif jika masa berlaku <= 14 hari."
+									/>
 								</div>
 								<div className="mt-1.5 font-mono text-xl font-bold sm:text-2xl kz-tabular">
 									{stats.sslAlerts}
 								</div>
-								<div className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
+								<div className="mt-1 text-[11px] text-muted-foreground sm:text-xs kz-tabular">
 									{stats.sslAlerts > 0 ? (
 										<span className="font-medium text-[var(--warn)]">
-											expiring &le;14d
+											{stats.sslAlerts} akan berakhir &le;14h
 										</span>
+									) : stats.minSslDays !== null ? (
+										<span>aman (min {stats.minSslDays}h lagi)</span>
 									) : (
-										<span>healthy (&le;14d)</span>
+										<span>tidak ada target HTTPS</span>
 									)}
 								</div>
 							</div>
@@ -297,25 +348,32 @@ function OverviewPage() {
 			{/* Monitored Endpoints */}
 			<section className="space-y-3">
 				<div className="flex flex-wrap items-center justify-between gap-2">
-					<h2 className="text-base font-semibold tracking-tight text-foreground">
-						Monitored Endpoints
-					</h2>
+					<div className="flex items-center gap-1.5">
+						<h2 className="text-base font-semibold tracking-tight text-foreground">
+							Status Endpoint Terpantau
+						</h2>
+						<InfoHint
+							label="Penjelasan daftar monitor endpoint"
+							title="Pemantauan Otomatis Tiap 30 Detik"
+							description="Poller Rust melakukan pemeriksaan HTTP/HTTPS secara paralel setiap 30 detik. Klik Cek pada kartu untuk uji instan tanpa menunggu jadwal."
+						/>
+					</div>
 					<span className="text-xs text-muted-foreground">
-						30s background poll
+						Poller latar belakang: interval 30s
 					</span>
 				</div>
 
 				{loading ? (
 					<Card className="p-8 text-center text-sm text-muted-foreground">
-						Loading telemetry monitors...
+						Memuat daftar monitor telemetri...
 					</Card>
 				) : monitors.length === 0 ? (
 					<Card className="p-8 text-center">
 						<p className="text-sm text-muted-foreground">
-							No monitors configured yet.
+							Belum ada endpoint yang dikonfigurasi untuk dipantau.
 						</p>
 						<Button size="sm" className="mt-3" asChild>
-							<Link to="/monitors">Add Your First Monitor</Link>
+							<Link to="/monitors">Tambah Monitor Pertama</Link>
 						</Button>
 					</Card>
 				) : (
@@ -339,13 +397,25 @@ function OverviewPage() {
 			{/* Live Telemetry Log Feed */}
 			<Card className="overflow-hidden">
 				<CardHeader className="border-b border-border/70 pb-3">
-					<CardTitle id={logTableTitleId} className="text-base">
-						Live Telemetry Log Feed
-					</CardTitle>
+					<div className="flex items-center gap-1.5">
+						<CardTitle id={logTableTitleId} className="text-base">
+							Umpan Log Telemetri Terbaru
+						</CardTitle>
+						<InfoHint
+							label="Penjelasan umpan log terbaru"
+							title="Live Feed & Inspeksi JSON"
+							description="Menampilkan hingga 40 log terbaru dari SQLite + event SSE instan. Klik baris mana pun untuk membaca metadata JSON, Trace ID, dan host secara lengkap."
+						/>
+					</div>
 					<CardDescription>
-						Streaming incoming events in real time. Click any row to inspect
-						structured JSON metadata.
+						Klik baris log untuk memeriksa payload JSON, Trace ID, serta Ticket
+						ID terkait.
 					</CardDescription>
+					<CardAction>
+						<Button variant="outline" size="sm" asChild>
+							<Link to="/logs">Buka Semua Log &amp; Tiket</Link>
+						</Button>
+					</CardAction>
 				</CardHeader>
 
 				<div className="flex flex-col gap-3 border-b border-border bg-muted/20 px-4 py-3 md:flex-row md:items-center md:justify-between">
@@ -380,9 +450,9 @@ function OverviewPage() {
 						})}
 					</div>
 
-					<div className="relative w-full md:w-64">
+					<div className="relative w-full md:w-72">
 						<label htmlFor={searchId} className="sr-only">
-							Filter live logs
+							Saring log live
 						</label>
 						<Search
 							className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -391,9 +461,12 @@ function OverviewPage() {
 						<Input
 							id={searchId}
 							type="search"
+							autoCorrect="off"
+							autoCapitalize="none"
+							spellCheck={false}
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
-							placeholder="Filter service or message..."
+							placeholder="Cari service, Ticket ID, pesan..."
 							className="h-8 pl-9 text-xs"
 						/>
 					</div>
@@ -407,14 +480,14 @@ function OverviewPage() {
 				>
 					<table className="telemetry-table telemetry-table--stack">
 						<caption className="sr-only">
-							Recent and live incoming telemetry log entries
+							Entri log telemetri terbaru dan real-time
 						</caption>
 						<thead>
 							<tr>
-								<th scope="col">Time</th>
+								<th scope="col">Waktu</th>
 								<th scope="col">Level</th>
 								<th scope="col">Service</th>
-								<th scope="col">Message</th>
+								<th scope="col">Pesan &amp; Tiket</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -424,8 +497,9 @@ function OverviewPage() {
 										colSpan={4}
 										className="py-8 text-center text-sm text-muted-foreground"
 									>
-										No logs match the current filter. Click &ldquo;Test
-										Log&rdquo; to ingest one live.
+										Belum ada log yang cocok dengan filter. Klik tombol{" "}
+										<strong>Test Log</strong> di pojok kanan atas untuk menguji
+										pengiriman log.
 									</td>
 								</tr>
 							) : (
@@ -442,7 +516,7 @@ function OverviewPage() {
 										>
 											<th
 												scope="row"
-												data-label="Time"
+												data-label="Waktu"
 												className="font-mono text-xs font-normal whitespace-nowrap text-muted-foreground kz-tabular"
 												title={formatTimestamp(log.created_at)}
 											>
@@ -452,14 +526,22 @@ function OverviewPage() {
 												<LogLevelBadge level={log.level} />
 											</td>
 											<td data-label="Service">
-												<span className="rounded border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs">
+												<span className="whitespace-nowrap rounded border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs">
 													{log.service}
 												</span>
 											</td>
 											<td
-												data-label="Message"
+												data-label="Pesan"
 												className="max-w-full break-words text-sm sm:max-w-xl sm:truncate"
 											>
+												{log.ticket_id ? (
+													<Badge
+														variant="warning"
+														className="mr-1.5 font-mono text-[10px]"
+													>
+														{log.ticket_id}
+													</Badge>
+												) : null}
 												{log.message}
 											</td>
 										</motion.tr>

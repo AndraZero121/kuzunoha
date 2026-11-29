@@ -1,6 +1,7 @@
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "../../lib/utils";
+import { useDialogPortalContainer } from "../NativeDialog";
 
 function TooltipProvider({
 	delayDuration = 120,
@@ -33,13 +34,15 @@ function TooltipContent({
 	children,
 	...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+	const dialogContainer = useDialogPortalContainer();
+
 	return (
-		<TooltipPrimitive.Portal>
+		<TooltipPrimitive.Portal container={dialogContainer ?? undefined}>
 			<TooltipPrimitive.Content
 				data-slot="tooltip-content"
 				sideOffset={sideOffset}
 				className={cn(
-					"z-50 w-fit rounded-md border border-border bg-popover px-2.5 py-1 text-xs font-medium text-popover-foreground shadow-md",
+					"z-50 max-w-xs rounded-lg border border-border bg-popover px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-lg text-pretty",
 					className,
 				)}
 				{...props}

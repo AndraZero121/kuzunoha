@@ -2,7 +2,7 @@ services:
   kuzunoha:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: ${KUZUNOHA_DOCKERFILE:-Dockerfile}
     image: kuzunoha:latest
     container_name: kuzunoha
     restart: unless-stopped
@@ -12,10 +12,25 @@ services:
       BIND_ADDR: 0.0.0.0:8080
       DATABASE_URL: sqlite:/data/telemetry.db?mode=rwc
       INGEST_API_KEY: ${INGEST_API_KEY:-dev-secret-key}
+      DASHBOARD_SYNC_ENV_KEY: ${DASHBOARD_SYNC_ENV_KEY:-true}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      AI_PROVIDER: ${AI_PROVIDER:-fallback}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      AI_LANGUAGE: ${AI_LANGUAGE:-id}
+      AI_API_KEY: ${AI_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      MAILER_TO: ${MAILER_TO:-}
+      MAILER_SCHEDULE_HOURS: ${MAILER_SCHEDULE_HOURS:-0}
     volumes:
       - kuzunoha_data:/data
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -10,7 +10,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,11 @@ pub struct LogsQuery {
     pub limit: Option<i64>,
     pub level: Option<String>,
     pub service: Option<String>,
+    pub ticket_id: Option<String>,
+    pub trace_id: Option<String>,
+    pub environment: Option<String>,
     pub q: Option<String>,
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -44,7 +48,7 @@ struct ErrorBody {
     error: String,
 }
 
-fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
+pub(crate) fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
     (
         status,
         Json(ErrorBody {
@@ -54,7 +58,7 @@ fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
         .into_response()
 }
 
-fn escape_like(input: &str) -> String {
+pub(crate) fn escape_like(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {
@@ -68,33 +72,68 @@ fn escape_like(input: &str) -> String {
     out
 }
 
-fn push_log_filters(
-    qb: &mut QueryBuilder<Sqlite>,
-    level: &Option<String>,
-    service: &Option<String>,
-    pattern: &Option<String>,
-) {
+#[derive(Debug, Default)]
+struct ParsedLogFilters {
+    limit: i64,
+    level: Option<String>,
+    service: Option<String>,
+    ticket_id: Option<String>,
+    trace_id: Option<String>,
+    environment: Option<String>,
+    pattern: Option<String>,
+}
+
+fn clean_opt(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn parse_logs_query(query: &LogsQuery, max_limit: i64) -> ParsedLogFilters {
+    ParsedLogFilters {
+        limit: query.limit.unwrap_or(100).clamp(1, max_limit),
+        level: query
+            .level
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("ALL"))
+            .map(str::to_uppercase),
+        service: clean_opt(query.service.as_deref()),
+        ticket_id: clean_opt(query.ticket_id.as_deref()),
+        trace_id: clean_opt(query.trace_id.as_deref()),
+        environment: clean_opt(query.environment.as_deref()),
+        pattern: clean_opt(query.q.as_deref()).map(|s| format!("%{}%", escape_like(&s))),
+    }
+}
+
+fn push_log_filters(qb: &mut QueryBuilder<Sqlite>, filters: &ParsedLogFilters) {
     let mut has_where = false;
 
-    if let Some(lvl) = level {
-        qb.push(if has_where { " AND " } else { " WHERE " });
-        qb.push("level = ");
-        qb.push_bind(lvl.clone());
-        has_where = true;
-    }
+    let mut add_eq = |col: &str, val: &Option<String>| {
+        if let Some(v) = val {
+            qb.push(if has_where { " AND " } else { " WHERE " });
+            qb.push(col);
+            qb.push(" = ");
+            qb.push_bind(v.clone());
+            has_where = true;
+        }
+    };
 
-    if let Some(svc) = service {
-        qb.push(if has_where { " AND " } else { " WHERE " });
-        qb.push("service = ");
-        qb.push_bind(svc.clone());
-        has_where = true;
-    }
+    add_eq("level", &filters.level);
+    add_eq("service", &filters.service);
+    add_eq("ticket_id", &filters.ticket_id);
+    add_eq("trace_id", &filters.trace_id);
+    add_eq("environment", &filters.environment);
 
-    if let Some(like_pat) = pattern {
+    if let Some(like_pat) = &filters.pattern {
         qb.push(if has_where { " AND " } else { " WHERE " });
         qb.push("(message LIKE ");
         qb.push_bind(like_pat.clone());
         qb.push(" ESCAPE '\\' OR service LIKE ");
+        qb.push_bind(like_pat.clone());
+        qb.push(" ESCAPE '\\' OR COALESCE(ticket_id, '') LIKE ");
+        qb.push_bind(like_pat.clone());
+        qb.push(" ESCAPE '\\' OR COALESCE(trace_id, '') LIKE ");
         qb.push_bind(like_pat.clone());
         qb.push(" ESCAPE '\\' OR COALESCE(metadata, '') LIKE ");
         qb.push_bind(like_pat.clone());
@@ -130,6 +169,28 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
     }
 }
 
+pub fn mask_api_key(raw: &str) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    if chars.is_empty() {
+        return String::new();
+    }
+    if chars.len() <= 8 {
+        let head: String = chars.iter().take(2).collect();
+        let tail: String = chars
+            .iter()
+            .rev()
+            .take(2)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        return format!("{head}••••{tail}");
+    }
+    let head: String = chars.iter().take(4).collect();
+    let tail: String = chars[chars.len() - 4..].iter().collect();
+    format!("{head}••••{tail}")
+}
+
 pub async fn health() -> impl IntoResponse {
     (
         StatusCode::OK,
@@ -140,32 +201,36 @@ pub async fn health() -> impl IntoResponse {
     )
 }
 
-pub async fn list_logs(State(state): State<AppState>, Query(query): Query<LogsQuery>) -> Response {
-    let limit = query.limit.unwrap_or(100).clamp(1, 500);
-    let level = query
-        .level
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("ALL"))
-        .map(str::to_uppercase);
-    let service = query
-        .service
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-    let pattern = query
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("%{}%", escape_like(s)));
+pub async fn dashboard_config(State(state): State<AppState>) -> impl IntoResponse {
+    let api_key_configured = !state.api_key.is_empty();
+    let exposed_key = if state.sync_env_key && api_key_configured {
+        Some(state.api_key.clone())
+    } else {
+        None
+    };
 
-    let mut rows_qb: QueryBuilder<Sqlite> =
-        QueryBuilder::new("SELECT id, service, level, message, metadata, created_at FROM logs");
-    push_log_filters(&mut rows_qb, &level, &service, &pattern);
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "api_key_configured": api_key_configured,
+            "api_key_source": state.api_key_source,
+            "api_key_masked": mask_api_key(&state.api_key),
+            "sync_enabled": state.sync_env_key,
+            "ingest_api_key": exposed_key,
+        })),
+    )
+}
+
+pub async fn list_logs(State(state): State<AppState>, Query(query): Query<LogsQuery>) -> Response {
+    let filters = parse_logs_query(&query, 500);
+
+    let mut rows_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT id, service, level, message, metadata, ticket_id, trace_id, environment, host, created_at FROM logs",
+    );
+    push_log_filters(&mut rows_qb, &filters);
     rows_qb.push(" ORDER BY id DESC LIMIT ");
-    rows_qb.push_bind(limit);
+    rows_qb.push_bind(filters.limit);
 
     let logs = match rows_qb
         .build_query_as::<LogRecord>()
@@ -180,7 +245,7 @@ pub async fn list_logs(State(state): State<AppState>, Query(query): Query<LogsQu
     };
 
     let mut count_qb: QueryBuilder<Sqlite> = QueryBuilder::new("SELECT COUNT(*) FROM logs");
-    push_log_filters(&mut count_qb, &level, &service, &pattern);
+    push_log_filters(&mut count_qb, &filters);
 
     let total: i64 = match count_qb
         .build_query_scalar::<i64>()
@@ -214,6 +279,95 @@ pub async fn list_logs(State(state): State<AppState>, Query(query): Query<LogsQu
         level_counts,
     })
     .into_response()
+}
+
+fn csv_cell(raw: &str) -> String {
+    let safe = raw.replace('"', "\"\"");
+    format!("\"{safe}\"")
+}
+
+pub async fn export_logs(
+    State(state): State<AppState>,
+    Query(query): Query<LogsQuery>,
+) -> Response {
+    let filters = parse_logs_query(&query, 5000);
+    let format = query
+        .format
+        .as_deref()
+        .unwrap_or("ndjson")
+        .trim()
+        .to_lowercase();
+
+    let mut rows_qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "SELECT id, service, level, message, metadata, ticket_id, trace_id, environment, host, created_at FROM logs",
+    );
+    push_log_filters(&mut rows_qb, &filters);
+    rows_qb.push(" ORDER BY id DESC LIMIT ");
+    rows_qb.push_bind(filters.limit);
+
+    let logs = match rows_qb
+        .build_query_as::<LogRecord>()
+        .fetch_all(&state.db)
+        .await
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            error!("Gagal mengekspor logs: {:?}", err);
+            return json_error(StatusCode::INTERNAL_SERVER_ERROR, "Gagal mengekspor logs");
+        }
+    };
+
+    if format == "csv" {
+        let mut out = String::from(
+            "id,created_at,level,service,ticket_id,trace_id,environment,host,message,metadata\n",
+        );
+        for row in logs {
+            out.push_str(&format!(
+                "{},{},{},{},{},{},{},{},{},{}\n",
+                row.id,
+                csv_cell(&row.created_at),
+                csv_cell(&row.level),
+                csv_cell(&row.service),
+                csv_cell(row.ticket_id.as_deref().unwrap_or("")),
+                csv_cell(row.trace_id.as_deref().unwrap_or("")),
+                csv_cell(row.environment.as_deref().unwrap_or("")),
+                csv_cell(row.host.as_deref().unwrap_or("")),
+                csv_cell(&row.message),
+                csv_cell(row.metadata.as_deref().unwrap_or("")),
+            ));
+        }
+        return (
+            [
+                (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+                (
+                    header::CONTENT_DISPOSITION,
+                    "attachment; filename=\"kuzunoha-logs.csv\"",
+                ),
+            ],
+            out,
+        )
+            .into_response();
+    }
+
+    let mut ndjson = String::new();
+    for row in logs {
+        if let Ok(line) = serde_json::to_string(&row) {
+            ndjson.push_str(&line);
+            ndjson.push('\n');
+        }
+    }
+
+    (
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"kuzunoha-logs.ndjson\"",
+            ),
+        ],
+        ndjson,
+    )
+        .into_response()
 }
 
 pub async fn list_monitors(State(state): State<AppState>) -> Response {

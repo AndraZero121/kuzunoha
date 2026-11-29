@@ -12,10 +12,11 @@
 
 - 🧭 **Collapsible Sidebar & Mobile Drawer** — Sleek architectural sidebar on desktop (`248px` ↔ `68px` icon rail) and native `<dialog>` slide-over drawer on mobile, paired with a compact single-row top bar and structured telemetry footer.
 - 📈 **Real-Time Charts (`Recharts` + Shadcn `ChartContainer`)** — Live HTTP probe latency `AreaChart` (with failed-check markers, monitor selector, Latest/Avg/Peak/Window UP stats) and rolling live log severity `BarChart`.
-- 📡 **Live SSE Stream (`EventSource`)** — Real-time updates from `/api/v1/stream` with live status badge, **Pause / Resume** controls, and automatic reconnection alerts.
+- 📡 **Live SSE Stream (`EventSource`) & `/stream` Console** — Global live stream plus a dedicated server-filtered `/stream` tail console with `logs/s` throughput, follow/pause controls, and buffer management.
 - 🛡️ **Uptime & SSL Monitor Console (`/monitors`)** — Add HTTP/HTTPS monitors, run instant on-demand checks, pause/resume polling, and remove targets via native `<dialog>` confirmation modals.
-- 🔍 **SQLite Log Explorer (`/logs`)** — Filter logs by severity level (`ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`), service name, full-text query, and inspect pretty-printed JSON `metadata`.
-- 🔔 **Toastr Notification Engine** — Real-time pop-up alerts for monitor outages, recovery events, SSL certificates expiring within `<= 14` days, incoming `ERROR`/`FATAL` logs, and API actions.
+- 🔍 **Better Logs & Incident Tickets (`/logs`)** — Filter SQLite logs across severity, service, `Ticket ID`, `Trace ID`, and environment, export `NDJSON`/`CSV`, inspect structured metadata, and manage auto-generated `KZN-...` tickets (`OPEN` / `ACKNOWLEDGED` / `RESOLVED`).
+- 🔔 **Discord Send Notification (`/notifications`) & Toastr Alerts** — Manage backend Discord Webhook channels with cooldown rules, test/manual dispatch, delivery audit history, and live Toastr alerts.
+- 🤖 **Mailer Resume with AI (`/digest`)** — Generate telemetry & ticket summaries via OpenAI-compatible APIs, Google Gemini, Anthropic Claude, or offline statistical fallback, preview safely in React, and optionally email via SMTP (`rustls`).
 - 🌗 **Adaptive Theme & Accessibility** — System / Light / Dark switcher using CSS `color-scheme` and `light-dark()`, `<MotionConfig reducedMotion="user">`, `@container` responsive tables, and native modal `<dialog>` top-layer focus containment.
 - 📱 **Multi-Viewport Responsive Design** — Tested across mobile (`375px`), tablet (`768px`), and desktop (`1280px+`) with fluid `clamp()` headings, `2×2`→`4×1` metric grids, and `@container` stacked table cards (`<680px` / `<760px`).
 
@@ -70,20 +71,26 @@ frontend/
     │   └── types.ts                  # TypeScript models matching Rust backend payloads
     ├── components/
     │   ├── ui/                       # Shadcn UI primitives (`Button`, `Card`, `Badge`, `Chart`, `Select`, ...)
-    │   ├── AppShell.tsx              # Collapsible sidebar, mobile drawer, top bar & footer
-    │   ├── ApiKeyDialog.tsx          # Native `<dialog>` for `x-api-key` configuration
-    │   ├── Badges.tsx                # Accessible status, SSL & log level badges (icon + text)
+    │   ├── AppShell.tsx              # Collapsible sidebar, `.env` API key indicator, drawer & footer
+    │   ├── ApiKeyDialog.tsx          # Native `<dialog>` for `.env` `INGEST_API_KEY` sync & manual override
+    │   ├── Badges.tsx                # Accessible status, SSL, ticket & log level badges
     │   ├── ConfirmDeleteDialog.tsx   # Safe-focus native `<dialog>` delete confirmation
-    │   ├── LogInspectorDialog.tsx    # Pretty JSON log & metadata inspector + copy button
-    │   ├── MonitorCard.tsx           # Monitor card with 24-probe health strip & actions
+    │   ├── InfoHint.tsx              # Accessible hover/focus/tap `(i)` explainer tooltips
+    │   ├── InlineAlert.tsx           # Top-layer-safe inline validation & HTTP error banners
+    │   ├── LogInspectorDialog.tsx    # Pretty JSON log, ticket & metadata inspector
+    │   ├── MarkdownPreview.tsx       # XSS-safe pure React Markdown digest renderer
+    │   ├── MonitorCard.tsx           # Monitor card with 24-probe interactive Heartbeat & actions
     │   ├── NativeDialog.tsx          # Reusable accessible `<dialog>` + portal context wrapper
-    │   ├── TelemetryCharts.tsx       # Real-time Recharts latency AreaChart & log BarChart
-    │   └── TestLogDialog.tsx         # Live `POST /api/v1/ingest` test dispatcher
+    │   ├── TelemetryCharts.tsx       # Real-time Recharts latency AreaChart (with P95) & log BarChart
+    │   └── TestLogDialog.tsx         # Live `POST /api/v1/ingest` dispatcher with presets & inline alerts
     └── routes/
         ├── __root.tsx                # `<MotionConfig>`, `<TelemetryProvider>`, `<AppShell>`
         ├── index.tsx                 # `/` — Overview dashboard & live log feed
+        ├── stream.tsx                # `/stream` — Server-filtered SSE Streaming Logs console
         ├── monitors.tsx              # `/monitors` — Monitor CRUD & responsive status table
-        └── logs.tsx                  # `/logs` — Persisted SQLite log explorer
+        ├── logs.tsx                  # `/logs` — Better Logs, Incident Tickets & NDJSON/CSV export
+        ├── notifications.tsx         # `/notifications` — Discord Webhook rules & manual alerts
+        └── digest.tsx                # `/digest` — Mailer Resume with AI & optional SMTP settings
 ```
 
 ---

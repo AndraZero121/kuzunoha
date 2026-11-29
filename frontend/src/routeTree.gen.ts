@@ -10,12 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DigestRouteImport } from './routes/digest'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MonitorsRouteImport } from './routes/monitors'
+import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as StreamRouteImport } from './routes/stream'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DigestRoute = DigestRouteImport.update({
+  id: '/digest',
+  path: '/digest',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LogsRoute = LogsRouteImport.update({
@@ -28,35 +36,65 @@ const MonitorsRoute = MonitorsRouteImport.update({
   path: '/monitors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StreamRoute = StreamRouteImport.update({
+  id: '/stream',
+  path: '/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/digest': typeof DigestRoute
   '/logs': typeof LogsRoute
   '/monitors': typeof MonitorsRoute
+  '/notifications': typeof NotificationsRoute
+  '/stream': typeof StreamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/digest': typeof DigestRoute
   '/logs': typeof LogsRoute
   '/monitors': typeof MonitorsRoute
+  '/notifications': typeof NotificationsRoute
+  '/stream': typeof StreamRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/digest': typeof DigestRoute
   '/logs': typeof LogsRoute
   '/monitors': typeof MonitorsRoute
+  '/notifications': typeof NotificationsRoute
+  '/stream': typeof StreamRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/logs' | '/monitors'
+  fullPaths:
+    '/' | '/digest' | '/logs' | '/monitors' | '/notifications' | '/stream'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/logs' | '/monitors'
-  id: '__root__' | '/' | '/logs' | '/monitors'
+  to: '/' | '/digest' | '/logs' | '/monitors' | '/notifications' | '/stream'
+  id:
+    | '__root__'
+    | '/'
+    | '/digest'
+    | '/logs'
+    | '/monitors'
+    | '/notifications'
+    | '/stream'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DigestRoute: typeof DigestRoute
   LogsRoute: typeof LogsRoute
   MonitorsRoute: typeof MonitorsRoute
+  NotificationsRoute: typeof NotificationsRoute
+  StreamRoute: typeof StreamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -66,6 +104,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/digest': {
+      id: '/digest'
+      path: '/digest'
+      fullPath: '/digest'
+      preLoaderRoute: typeof DigestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/logs': {
@@ -82,13 +127,30 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MonitorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stream': {
+      id: '/stream'
+      path: '/stream'
+      fullPath: '/stream'
+      preLoaderRoute: typeof StreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DigestRoute: DigestRoute,
   LogsRoute: LogsRoute,
   MonitorsRoute: MonitorsRoute,
+  NotificationsRoute: NotificationsRoute,
+  StreamRoute: StreamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

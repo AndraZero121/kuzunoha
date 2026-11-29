@@ -33,7 +33,7 @@ RUN mkdir -p src \
 # Build binary aplikasi beserta aset frontend yang sudah di-bundle
 COPY src ./src
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
-RUN touch src/main.rs && cargo build --release --locked
+RUN touch src/main.rs src/handlers/assets.rs && cargo build --release --locked
 
 # ==============================================================================
 # Stage 3: Minimal Production Runtime
@@ -51,13 +51,15 @@ COPY --from=backend-builder /app/target/release/kuzunoha /usr/local/bin/kuzunoha
 RUN chown -R kuzunoha:kuzunoha /data
 
 ENV BIND_ADDR=0.0.0.0:8080 \
-    DATABASE_URL=sqlite:/data/telemetry.db?mode=rwc
+    DATABASE_URL=sqlite:/data/telemetry.db?mode=rwc \
+    RETENTION_DAYS=30 \
+    DASHBOARD_SYNC_ENV_KEY=true
 
 EXPOSE 8080
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/ >/dev/null || exit 1
+    CMD curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || exit 1
 
 USER kuzunoha
 

@@ -3,6 +3,7 @@ import {
 	AlertTriangle,
 	Bug,
 	CheckCircle2,
+	Clock3,
 	Info,
 	PauseCircle,
 	ShieldAlert,
@@ -24,15 +25,15 @@ export function MonitorStatusBadge({
 		return (
 			<Badge variant="outline" className="text-muted-foreground">
 				<PauseCircle aria-hidden="true" />
-				Paused
+				Dijeda
 			</Badge>
 		);
 	}
 	if (isUp === null) {
 		return (
 			<Badge variant="secondary" className="text-muted-foreground">
-				<Info aria-hidden="true" />
-				Pending
+				<Clock3 aria-hidden="true" />
+				Menunggu Probe
 			</Badge>
 		);
 	}
@@ -119,6 +120,32 @@ export function LogLevelBadge({ level }: { level: string }) {
 		>
 			<Info aria-hidden="true" />
 			{normalized}
+		</Badge>
+	);
+}
+
+export function TicketStatusBadge({ status }: { status: string }) {
+	const norm = status.toUpperCase();
+	if (norm === "RESOLVED") {
+		return (
+			<Badge variant="success" className="font-mono font-semibold">
+				<CheckCircle2 aria-hidden="true" />
+				RESOLVED
+			</Badge>
+		);
+	}
+	if (norm === "ACKNOWLEDGED") {
+		return (
+			<Badge variant="warning" className="font-mono font-semibold">
+				<Clock3 aria-hidden="true" />
+				ACK
+			</Badge>
+		);
+	}
+	return (
+		<Badge variant="destructive" className="font-mono font-semibold">
+			<AlertCircle aria-hidden="true" />
+			OPEN
 		</Badge>
 	);
 }

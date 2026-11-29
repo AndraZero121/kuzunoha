@@ -44,14 +44,15 @@ jobs:
       - name: Smoke-check CLI commands
         run: |
           ./target/release/kuzunoha --version
-          GENERATED_KEY="$(./target/release/kuzunoha keygen)"
+          ./target/release/kuzunoha --help >/dev/null
+          GENERATED_KEY="$(./target/release/kuzunoha keygen --quiet)"
           test -n "${GENERATED_KEY}"
 
       - name: Package release archive
         run: |
           mkdir -p release-assets stage
           cp target/release/kuzunoha stage/
-          cp README.md CHANGELOG.md .env.example docker-compose.yml stage/
+          cp README.md CHANGELOG.md .env.example docker-compose.yml Dockerfile Dockerfile.singleimg stage/
           ARCHIVE="kuzunoha-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
           tar -C stage -czf "release-assets/${ARCHIVE}" .
           (cd release-assets && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
@@ -63,7 +64,7 @@ jobs:
           path: release-assets/*
 
   docker-release:
-    name: Build & Push Docker Image (GHCR)
+    name: Build & Push Docker Images (GHCR)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -83,7 +84,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Extract Docker metadata
+      - name: Extract Docker metadata (Multi-stage)
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -93,15 +94,36 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - name: Build and push Docker image
+      - name: Build and push multi-stage Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=multistage
+          cache-to: type=gha,mode=max,scope=multistage
+
+      - name: Extract Docker metadata (Single-stage)
+        id: meta_single
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.repo.outputs.image }}
+          tags: |
+            type=semver,pattern={{version}}-singleimg
+            type=raw,value=singleimg
+
+      - name: Build and push single-image Docker variant
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.singleimg
+          push: true
+          tags: ${{ steps.meta_single.outputs.tags }}
+          labels: ${{ steps.meta_single.outputs.labels }}
+          cache-from: type=gha,scope=singleimg
+          cache-to: type=gha,mode=max,scope=singleimg
 
   github-release:
     name: Publish GitHub Release

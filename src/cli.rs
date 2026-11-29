@@ -1,3 +1,4 @@
+use crate::tail::TailOptions;
 use std::{
     env,
     fmt::Write as _,
@@ -40,6 +41,7 @@ impl Default for KeygenOptions {
 pub enum CliCommand {
     Serve,
     Keygen(KeygenOptions),
+    Tail(TailOptions),
     Help,
     Version,
 }
@@ -63,10 +65,79 @@ where
         "-h" | "--help" | "help" => Ok(CliCommand::Help),
         "-V" | "--version" | "version" => Ok(CliCommand::Version),
         "keygen" | "init-env" => parse_keygen_options(iter, first == "init-env"),
+        "tail" | "ship" => parse_tail_options(iter),
         other => Err(format!(
             "Perintah atau flag tidak dikenal: '{other}'. Gunakan `kuzunoha --help`."
         )),
     }
+}
+
+fn next_flag_value<I>(iter: &mut I, flag: &str) -> Result<String, String>
+where
+    I: Iterator<Item = String>,
+{
+    iter.next()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| format!("Flag `{flag}` membutuhkan nilai argumen."))
+}
+
+fn parse_tail_options<I>(mut iter: I) -> Result<CliCommand, String>
+where
+    I: Iterator<Item = String>,
+{
+    let mut opts = TailOptions::default();
+
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(CliCommand::Help),
+            "--from-beginning" | "--start" => opts.from_beginning = true,
+            "--service" => opts.service = next_flag_value(&mut iter, "--service")?,
+            "--env" | "--environment" => {
+                opts.environment = Some(next_flag_value(&mut iter, "--env")?);
+            }
+            "--host" => opts.host = Some(next_flag_value(&mut iter, "--host")?),
+            "--url" => opts.url = next_flag_value(&mut iter, "--url")?,
+            "--api-key" => opts.api_key = Some(next_flag_value(&mut iter, "--api-key")?),
+            "--level" => {
+                let lvl = next_flag_value(&mut iter, "--level")?.to_uppercase();
+                if lvl != "AUTO" {
+                    opts.level_override = Some(lvl);
+                }
+            }
+            "-" => opts.file = None,
+            val if val.starts_with("--service=") => {
+                opts.service = val.trim_start_matches("--service=").to_string();
+            }
+            val if val.starts_with("--env=") => {
+                opts.environment = Some(val.trim_start_matches("--env=").to_string());
+            }
+            val if val.starts_with("--host=") => {
+                opts.host = Some(val.trim_start_matches("--host=").to_string());
+            }
+            val if val.starts_with("--url=") => {
+                opts.url = val.trim_start_matches("--url=").to_string();
+            }
+            val if val.starts_with("--api-key=") => {
+                opts.api_key = Some(val.trim_start_matches("--api-key=").to_string());
+            }
+            val if val.starts_with("--level=") => {
+                let lvl = val.trim_start_matches("--level=").to_uppercase();
+                if lvl != "AUTO" && !lvl.is_empty() {
+                    opts.level_override = Some(lvl);
+                }
+            }
+            other if other.starts_with('-') => {
+                return Err(format!(
+                    "Opsi tidak dikenal untuk `tail`: '{other}'. Gunakan `kuzunoha --help`."
+                ));
+            }
+            file_arg => {
+                opts.file = Some(PathBuf::from(file_arg));
+            }
+        }
+    }
+
+    Ok(CliCommand::Tail(opts))
 }
 
 fn parse_keygen_options<I>(mut iter: I, write_env_default: bool) -> Result<CliCommand, String>
@@ -216,21 +287,31 @@ USAGE:
   kuzunoha                       Start the HTTP & SSE telemetry server
   kuzunoha keygen [OPTIONS]      Generate a cryptographically random INGEST_API_KEY
   kuzunoha init-env [OPTIONS]    Shortcut for `kuzunoha keygen --write-env`
+  kuzunoha tail [FILE] [OPTS]    Stream a log file or stdin into POST /api/v1/ingest
   kuzunoha --help                Show this help information
   kuzunoha --version             Print binary version
 
 KEYGEN OPTIONS:
   -w, --write-env                Write/update INGEST_API_KEY in `.env` (mode 0600)
       --env-file <PATH>          Write/update INGEST_API_KEY in a custom env file
-  -q, --quiet                    Print only the generated API key value",
+  -q, --quiet                    Print only the generated API key value
+
+TAIL / SHIP OPTIONS:
+      --service <NAME>           Logical service name (default: cli-tail)
+      --env <ENV>                Optional deployment environment (e.g. prod)
+      --host <HOST>              Optional source host tag
+      --url <BASE_URL>           Target Kuzunoha server URL (default: http://127.0.0.1:8080)
+      --api-key <KEY>            API key (defaults to INGEST_API_KEY from env/.env)
+      --level <LEVEL>            Force log level or `auto` to infer (default: auto)
+      --from-beginning           Read file from start instead of seeking to EOF",
         version = env!("CARGO_PKG_VERSION")
     );
 }
 
-/// Execute synchronous CLI subcommands (never called for `CliCommand::Serve`).
+/// Execute synchronous CLI subcommands (never called for `CliCommand::Serve` or `Tail`).
 pub fn execute_non_serve(cmd: CliCommand) -> ExitCode {
     match cmd {
-        CliCommand::Serve => ExitCode::SUCCESS,
+        CliCommand::Serve | CliCommand::Tail(_) => ExitCode::SUCCESS,
         CliCommand::Help => {
             print_help();
             ExitCode::SUCCESS
@@ -335,6 +416,45 @@ mod tests {
 
         assert!(parse_args_from(["unknown-cmd"]).is_err());
         assert!(parse_args_from(["keygen", "--env-file"]).is_err());
+    }
+
+    #[test]
+    fn parses_tail_options_and_file_or_stdin() {
+        assert_eq!(
+            parse_args_from([
+                "tail",
+                "/var/log/app.log",
+                "--service",
+                "auth-api",
+                "--env",
+                "prod",
+                "--from-beginning",
+            ]),
+            Ok(CliCommand::Tail(TailOptions {
+                file: Some(PathBuf::from("/var/log/app.log")),
+                service: "auth-api".into(),
+                environment: Some("prod".into()),
+                host: None,
+                url: "http://127.0.0.1:8080".into(),
+                api_key: None,
+                level_override: None,
+                from_beginning: true,
+            }))
+        );
+
+        assert_eq!(
+            parse_args_from(["ship", "-", "--service=worker", "--level=error"]),
+            Ok(CliCommand::Tail(TailOptions {
+                file: None,
+                service: "worker".into(),
+                environment: None,
+                host: None,
+                url: "http://127.0.0.1:8080".into(),
+                api_key: None,
+                level_override: Some("ERROR".into()),
+                from_beginning: false,
+            }))
+        );
     }
 
     #[test]

@@ -19,7 +19,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="card-header"
 			className={cn(
-				"grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-5 py-4 has-data-[slot=card-action]:grid-cols-[1fr_auto]",
+				"grid auto-rows-min grid-cols-1 items-start gap-2 px-5 py-4 sm:grid-rows-[auto_auto] sm:gap-1.5 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]",
 				className,
 			)}
 			{...props}
@@ -52,7 +52,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="card-action"
 			className={cn(
-				"col-start-2 row-span-2 row-start-1 self-start justify-self-end",
+				"flex flex-wrap items-center gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:self-start sm:justify-self-end",
 				className,
 			)}
 			{...props}
